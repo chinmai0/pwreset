@@ -1,0 +1,49 @@
+{
+  "description": "Exact payload sent to ServiceNow table u_tt_pwd_rst_req",
+  "example": {
+    "u_tt_status": "Pending",
+    "u_tt_user_mail": "malinipreetha@gmail.com",
+    "u_tt_supervisor_mail": "malinipreetha.official@gmail.com",
+    "u_tt_sec_mail": "riazeeka@gmail.com",
+    "u_tt_notes": "Password reset request. Token: AbCd1234EfGh5678IjKl",
+    "u_tt_requested_at": "2025-10-03 14:30:00"
+  },
+  "field_details": {
+    "u_tt_status": {
+      "type": "String",
+      "value": "Pending",
+      "description": "Always set to 'Pending' when record is created"
+    },
+    "u_tt_user_mail": {
+      "type": "String",
+      "source": "User.Email from Cosmos DB",
+      "description": "Primary email of the user requesting password reset"
+    },
+    "u_tt_supervisor_mail": {
+      "type": "String",
+      "source": "User.SupervisorEmail from Cosmos DB",
+      "description": "Email of the supervisor who will approve the request"
+    },
+    "u_tt_sec_mail": {
+      "type": "String (optional)",
+      "source": "User.SecondaryEmail from Cosmos DB",
+      "description": "Secondary/alternate email for the user",
+      "note": "Empty string if not available"
+    },
+    "u_tt_notes": {
+      "type": "String (Long text)",
+      "format": "Password reset request. Token: {approval_token}",
+      "description": "Contains the approval token needed to approve the request"
+    },
+    "u_tt_requested_at": {
+      "type": "Date/Time",
+      "format": "YYYY-MM-DD HH:MM:SS",
+      "example": "2025-10-03 14:30:00",
+      "description": "UTC timestamp when the request was created"
+    }
+  },
+  "api_endpoint": "POST {SERVICENOW_BASE_URL}/api/now/table/{SERVICENOW_TABLE}",
+  "authentication": "Basic Auth (username/password) or Bearer Token",
+  "content_type": "application/json"
+}
+

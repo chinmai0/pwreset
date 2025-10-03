@@ -1,0 +1,35 @@
+using Microsoft.Azure.Functions.Worker;
+using Microsoft.Azure.Functions.Worker.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+
+using VoiceReset.Functions.Data;
+using VoiceReset.Functions.Security;
+using VoiceReset.Functions.Notifications;   
+
+
+var builder = FunctionsApplication.CreateBuilder(args);
+
+builder.ConfigureFunctionsWebApplication();
+
+builder.Services
+    .AddApplicationInsightsTelemetryWorkerService()
+    .ConfigureFunctionsApplicationInsights();
+
+
+// Cosmos factory + stores
+builder.Services.AddSingleton<ICosmosFactory, CosmosFactory>();
+builder.Services.AddSingleton<IUsersStore, UsersStore>();
+builder.Services.AddSingleton<IResetsStore, ResetsStore>();
+
+builder.Services.AddSingleton<ITokenHasher, Pbkdf2TokenHasher>(); 
+
+// Notifications / ServiceNow
+builder.Services.AddHttpClient();
+builder.Services.AddSingleton<IApprovalNotifier, ServiceNowApprovalNotifier>();
+
+// existing: builder.Services.AddFunctionsWorkerDefaults();
+builder.Services.AddFunctionsWorkerDefaults();
+
+builder.Build().Run();
