@@ -12,6 +12,7 @@ public interface IApprovalNotifier
         string supervisorEmail,
         string? secondaryEmail,
         string token,
+        string passwordRetrievalUrl,
         DateTime requestedAtUtc,
         CancellationToken ct = default);
 }

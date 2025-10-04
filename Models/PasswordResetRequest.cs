@@ -77,4 +77,17 @@ public sealed class PasswordResetRequest
     // Optional TTL (seconds) — enable TTL on the container if you want auto-expiry later
     [JsonPropertyName("ttl")]
     public int? TtlSeconds { get; set; }
+
+    // One-time password delivery (Option B: one-time retrieval link)
+    [JsonPropertyName("GeneratedPasswordHash")]
+    public string? GeneratedPasswordHash { get; set; }  // Encrypted password for one-time retrieval
+
+    [JsonPropertyName("PasswordRetrievalExpiresAtUtc")]
+    public DateTime? PasswordRetrievalExpiresAtUtc { get; set; }  // Short TTL for password retrieval
+
+    [JsonPropertyName("PasswordRetrievedAtUtc")]
+    public DateTime? PasswordRetrievedAtUtc { get; set; }  // Track when password was viewed
+
+    [JsonPropertyName("PasswordRetrievedFromIp")]
+    public string? PasswordRetrievedFromIp { get; set; }  // Audit IP of retrieval
 }

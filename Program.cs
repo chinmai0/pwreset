@@ -23,7 +23,10 @@ builder.Services.AddSingleton<ICosmosFactory, CosmosFactory>();
 builder.Services.AddSingleton<IUsersStore, UsersStore>();
 builder.Services.AddSingleton<IResetsStore, ResetsStore>();
 
-builder.Services.AddSingleton<ITokenHasher, Pbkdf2TokenHasher>(); 
+// Security services
+builder.Services.AddSingleton<ITokenHasher, Pbkdf2TokenHasher>();
+builder.Services.AddSingleton<IPasswordGenerator, SecurePasswordGenerator>();
+builder.Services.AddSingleton<IPasswordEncryptor, AesPasswordEncryptor>();
 
 // Notifications / ServiceNow
 builder.Services.AddHttpClient();

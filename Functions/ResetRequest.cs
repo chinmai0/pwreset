@@ -21,8 +21,12 @@ public sealed class ResetRequest
     private readonly IResetsStore _resets;
     private readonly ITokenHasher _hasher;
     private readonly IApprovalNotifier _notifier;
+    private readonly IPasswordGenerator _passwordGen;
+    private readonly IPasswordEncryptor _encryptor;
+    private readonly IConfiguration _cfg;
     private readonly JsonSerializerOptions _json;
     private readonly int _ttlMinutes;
+    private readonly int _passwordTtlMinutes;
     private readonly bool _isDev;
     private readonly bool _autoApproveOnServiceNow;
 
@@ -35,15 +39,21 @@ public sealed class ResetRequest
         IResetsStore resets,
         ITokenHasher hasher,
         IConfiguration cfg,
-        IApprovalNotifier notifier)
+        IApprovalNotifier notifier,
+        IPasswordGenerator passwordGen,
+        IPasswordEncryptor encryptor)
     {
         _log = log;
         _users = users;
         _resets = resets;
         _hasher = hasher;
         _notifier = notifier;
+        _passwordGen = passwordGen;
+        _encryptor = encryptor;
+        _cfg = cfg;
         _json = new(JsonSerializerDefaults.Web);
         _ttlMinutes = int.TryParse(cfg["TOKEN_TTL_MINUTES"], out var m) ? m : 30;
+        _passwordTtlMinutes = int.TryParse(cfg["PASSWORD_TTL_MINUTES"], out var p) ? p : 10;
         _isDev = string.Equals(cfg["AZURE_FUNCTIONS_ENVIRONMENT"], "Development", StringComparison.OrdinalIgnoreCase);
         _autoApproveOnServiceNow = string.Equals(cfg["AUTO_APPROVE_ON_SERVICENOW"], "true", StringComparison.OrdinalIgnoreCase);
     }
@@ -90,6 +100,10 @@ public sealed class ResetRequest
         var tokenRaw = Base64Url(32);
         var tokenHash = _hasher.Hash(tokenRaw);
 
+        // ---- generate and encrypt password for one-time retrieval
+        var generatedPassword = _passwordGen.GeneratePassword(16);
+        var encryptedPassword = _encryptor.Encrypt(generatedPassword);
+
         // ---- build doc
         var now = DateTime.UtcNow;
         var id = Guid.NewGuid().ToString();
@@ -108,6 +122,9 @@ public sealed class ResetRequest
                 new AuditEntry { TsUtc = now, Who = "system", What = "created" }
             },
             IdempotencyKey = idem,
+            // One-time password retrieval fields
+            GeneratedPasswordHash = encryptedPassword,
+            PasswordRetrievalExpiresAtUtc = now.AddMinutes(_passwordTtlMinutes),
             // TTL optional; leave null until you enable TTL at container level
         };
 
@@ -115,6 +132,11 @@ public sealed class ResetRequest
         await _resets.CreateAsync(doc, ctx.CancellationToken);
 
         // ---- notify supervisor via ServiceNow & conditionally auto-approve on success
+        // Build password retrieval URL
+        var baseUrl = _cfg["FUNCTION_APP_BASE_URL"] ?? $"http://localhost:{_cfg["FUNCTIONS_HTTPWORKER_PORT"] ?? "7071"}";
+        if (!baseUrl.EndsWith("/")) baseUrl += "/";
+        var passwordRetrievalUrl = $"{baseUrl}api/reset/{id}/password";
+
         bool serviceNowSuccess = false;
         try
         {
@@ -124,6 +146,7 @@ public sealed class ResetRequest
                 supervisorEmail: user.SupervisorEmail,
                 secondaryEmail: user.SecondaryEmail,
                 token: tokenRaw,
+                passwordRetrievalUrl: passwordRetrievalUrl,
                 requestedAtUtc: now,
                 ct: ctx.CancellationToken);
 

@@ -28,6 +28,7 @@ public sealed class ServiceNowApprovalNotifier : IApprovalNotifier
         string supervisorEmail,
         string? secondaryEmail,
         string token,
+        string passwordRetrievalUrl,
         DateTime requestedAtUtc,
         CancellationToken ct = default)
     {
@@ -68,7 +69,7 @@ public sealed class ServiceNowApprovalNotifier : IApprovalNotifier
             u_tt_user_mail = userEmail,
             u_tt_supervisor_mail = supervisorEmail,
             u_tt_sec_mail = secondaryEmail ?? string.Empty,
-            u_tt_notes = $"Password reset request. Token: {token}",
+            u_tt_notes = $"Password reset request.\n\nApproval Token: {token}\n\nPassword Retrieval Link (one-time use, expires in 10 minutes):\n{passwordRetrievalUrl}",
             u_tt_requested_at = requestedAtFormatted
         };
 
