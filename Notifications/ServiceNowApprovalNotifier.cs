@@ -22,7 +22,7 @@ public sealed class ServiceNowApprovalNotifier : IApprovalNotifier
         _log = log;
     }
 
-    public async Task NotifySupervisorAsync(
+    public async Task<bool> NotifySupervisorAsync(
         string requestId,
         string userEmail,
         string supervisorEmail,
@@ -35,7 +35,7 @@ public sealed class ServiceNowApprovalNotifier : IApprovalNotifier
         if (string.IsNullOrWhiteSpace(baseUrl))
         {
             _log.LogWarning("ServiceNow base URL missing; skipping supervisor notification for {RequestId}", requestId);
-            return;
+            return false;
         }
 
         var client = _httpFactory.CreateClient();
@@ -45,7 +45,7 @@ public sealed class ServiceNowApprovalNotifier : IApprovalNotifier
         if (authHeader is null)
         {
             _log.LogWarning("ServiceNow credentials missing; skipping supervisor notification for {RequestId}", requestId);
-            return;
+            return false;
         }
 
         client.DefaultRequestHeaders.Authorization = authHeader;
@@ -85,19 +85,23 @@ public sealed class ServiceNowApprovalNotifier : IApprovalNotifier
                 var body = await resp.Content.ReadAsStringAsync(timeoutCts.Token);
                 _log.LogError("ServiceNow incident create failed for {RequestId}. Status {Status}. Body: {Body}",
                     requestId, (int)resp.StatusCode, body);
+                return false;
             }
             else
             {
-                _log.LogInformation("ServiceNow incident created for {RequestId}", requestId);
+                _log.LogInformation("ServiceNow incident created successfully for {RequestId}", requestId);
+                return true;
             }
         }
         catch (OperationCanceledException)
         {
             _log.LogError("ServiceNow notification timed out for {RequestId}", requestId);
+            return false;
         }
         catch (Exception ex)
         {
             _log.LogError(ex, "ServiceNow notification failed for {RequestId}", requestId);
+            return false;
         }
     }
 

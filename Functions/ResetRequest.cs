@@ -24,6 +24,7 @@ public sealed class ResetRequest
     private readonly JsonSerializerOptions _json;
     private readonly int _ttlMinutes;
     private readonly bool _isDev;
+    private readonly bool _autoApproveOnServiceNow;
 
     private static readonly Regex EmailRx =
         new(@"^[^\s@]+@[^\s@]+\.[^\s@]+$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -44,6 +45,7 @@ public sealed class ResetRequest
         _json = new(JsonSerializerDefaults.Web);
         _ttlMinutes = int.TryParse(cfg["TOKEN_TTL_MINUTES"], out var m) ? m : 30;
         _isDev = string.Equals(cfg["AZURE_FUNCTIONS_ENVIRONMENT"], "Development", StringComparison.OrdinalIgnoreCase);
+        _autoApproveOnServiceNow = string.Equals(cfg["AUTO_APPROVE_ON_SERVICENOW"], "true", StringComparison.OrdinalIgnoreCase);
     }
 
     public sealed record RequestDto(string? userEmail);
@@ -112,10 +114,11 @@ public sealed class ResetRequest
         // ---- persist
         await _resets.CreateAsync(doc, ctx.CancellationToken);
 
-        // ---- notify supervisor via ServiceNow
+        // ---- notify supervisor via ServiceNow & conditionally auto-approve on success
+        bool serviceNowSuccess = false;
         try
         {
-            await _notifier.NotifySupervisorAsync(
+            serviceNowSuccess = await _notifier.NotifySupervisorAsync(
                 requestId: id,
                 userEmail: user.Email,
                 supervisorEmail: user.SupervisorEmail,
@@ -123,6 +126,29 @@ public sealed class ResetRequest
                 token: tokenRaw,
                 requestedAtUtc: now,
                 ct: ctx.CancellationToken);
+
+            // Auto-approve if ServiceNow ticket was created successfully AND auto-approval is enabled
+            if (serviceNowSuccess && _autoApproveOnServiceNow)
+            {
+                doc.Status = ResetState.Approved;
+                doc.Approval.ApprovedAtUtc = DateTime.UtcNow;
+                doc.Audit.Add(new AuditEntry 
+                { 
+                    TsUtc = DateTime.UtcNow, 
+                    Who = "servicenow", 
+                    What = "auto_approved_on_ticket_creation" 
+                });
+                
+                await _resets.ReplaceAsync(doc, ctx.CancellationToken);
+                
+                _log.LogInformation("reset_request_auto_approved {Email} {RequestId} via ServiceNow ticket creation",
+                    email, id);
+            }
+            else if (serviceNowSuccess && !_autoApproveOnServiceNow)
+            {
+                _log.LogInformation("ServiceNow ticket created for {RequestId}, awaiting manual approval (AUTO_APPROVE_ON_SERVICENOW=false)",
+                    id);
+            }
         }
         catch (Exception ex)
         {
@@ -130,8 +156,8 @@ public sealed class ResetRequest
         }
 
         // ---- telemetry (no KQL required to see in Search)
-        _log.LogInformation("reset_request_created {Email} {RequestId} {Expires}",
-            email, id, doc.TokenExpiresAtUtc);
+        _log.LogInformation("reset_request_created {Email} {RequestId} {Expires} {Status}",
+            email, id, doc.TokenExpiresAtUtc, doc.Status);
 
         // MVP-only: log token in Development so you can approve without email
         if (_isDev)
@@ -143,7 +169,7 @@ public sealed class ResetRequest
         var res = req.CreateResponse(HttpStatusCode.Created);
         res.Headers.Add("Content-Type", "application/json");
         res.Headers.Add("Location", $"/api/reset/{id}/status");
-        var payload = new ResponseDto(id, "PendingApproval", doc.TokenExpiresAtUtc, _isDev ? tokenRaw : null);
+        var payload = new ResponseDto(id, doc.Status.ToString(), doc.TokenExpiresAtUtc, _isDev ? tokenRaw : null);
         await res.WriteStringAsync(JsonSerializer.Serialize(payload, _json));
 
         return res;
