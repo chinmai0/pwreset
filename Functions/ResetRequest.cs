@@ -186,6 +186,7 @@ public sealed class ResetRequest
         if (_isDev)
         {
             _log.LogWarning("MVP ONLY (Dev): raw_token for {RequestId} = {Token}", id, tokenRaw);
+            _log.LogWarning("MVP ONLY (Dev): password_retrieval_url for {RequestId} = {Url}", id, passwordRetrievalUrl);
         }
 
         // ---- response 201

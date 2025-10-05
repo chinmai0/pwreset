@@ -95,7 +95,6 @@ public sealed class ResetPasswordRetrieve
 
         // Return the decrypted password with security headers
         var response = req.CreateResponse(HttpStatusCode.OK);
-        response.Headers.Add("Content-Type", "application/json");
         response.Headers.Add("Cache-Control", "no-store, no-cache, must-revalidate, private");
         response.Headers.Add("Pragma", "no-cache");
         response.Headers.Add("X-Content-Type-Options", "nosniff");
