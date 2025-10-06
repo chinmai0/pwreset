@@ -110,9 +110,10 @@ public sealed class ResetRequest
                 latest.Audit.Add(new AuditEntry { TsUtc = now0, Who = "system", What = "auto_approved_bypass" });
                 await _resets.ReplaceAsync(latest, ctx.CancellationToken);
                 _log.LogInformation("Request auto-approved via BYPASS_SUPERVISOR_APPROVAL for {RequestId}", latest.Id);
+                
+                // Now fall through to the Approved logic below to issue password
             }
-
-            if (latest.Status == ResetState.PendingApproval)
+            else if (latest.Status == ResetState.PendingApproval)
             {
                 var r = req.CreateResponse(HttpStatusCode.Conflict);
                 r.Headers.Add("Content-Type", "application/json");
@@ -148,6 +149,13 @@ public sealed class ResetRequest
                 var baseUrl2 = _cfg["FUNCTION_APP_BASE_URL"] ?? $"http://localhost:{_cfg["FUNCTIONS_HTTPWORKER_PORT"] ?? "7071"}";
                 if (!baseUrl2.EndsWith("/")) baseUrl2 += "/";
                 var passwordRetrievalUrl2 = $"{baseUrl2}api/reset/{latest.Id}/password";
+                
+                // MVP-only: log password retrieval URL in Development
+                if (_isDev)
+                {
+                    _log.LogWarning("MVP ONLY (Dev): password_retrieval_url for {RequestId} = {Url}", latest.Id, passwordRetrievalUrl2);
+                }
+                
                 try
                 {
                     await _notifier.NotifySupervisorAsync(
@@ -167,7 +175,6 @@ public sealed class ResetRequest
                 }
 
                 var res2 = req.CreateResponse(HttpStatusCode.Created);
-                res2.Headers.Add("Content-Type", "application/json");
                 await res2.WriteAsJsonAsync(new SecondStageResponseDto(latest.Id, latest.Status.ToString(), latest.PasswordRetrievalExpiresAtUtc!.Value), ctx.CancellationToken);
                 return res2;
             }
