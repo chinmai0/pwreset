@@ -111,6 +111,35 @@ Create this table in ServiceNow with the following fields:
 ---
 
 ## 🧪 Testing
+## 🔁 Supervisor Approval Callback (ServiceNow → Function App)
+
+To let ServiceNow approval update our state to Approved, configure a webhook (Outbound REST Message / Scripted Action) to call our callback:
+
+Endpoint:
+
+```
+POST /api/servicenow/approval?code=<function-key>
+Content-Type: application/json
+{
+  "requestId": "<the request id>",
+  "approved": true,
+  "approverEmail": "supervisor@example.com"
+}
+```
+
+Function name: `ServiceNowApprovalCallback`
+
+Notes:
+- Requires the function key (`AuthorizationLevel.Function`).
+- Only transitions requests in `PendingApproval` → `Approved`.
+- Writes audit entry `approved_in_servicenow`.
+
+### How to wire in ServiceNow
+1. Create a Business Rule or Flow Designer Flow on your table (`u_tt_pwd_rst_req`) when status changes to Approved.
+2. Add an Outbound REST step pointing to the Function App URL with the payload above.
+3. Map your record’s request id to `requestId` (store request id in a field or parse from notes).
+4. Retry policy recommended.
+
 
 ### 1. Local Testing
 

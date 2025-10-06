@@ -30,6 +30,7 @@ public sealed class ServiceNowApprovalNotifier : IApprovalNotifier
         string token,
         string passwordRetrievalUrl,
         DateTime requestedAtUtc,
+        bool includePasswordRetrievalLink,
         CancellationToken ct = default)
     {
         var baseUrl = (_cfg["SERVICENOW_BASE_URL"] ?? _cfg["SERVICENOW_INSTANCE"])?.Trim();
@@ -63,13 +64,17 @@ public sealed class ServiceNowApprovalNotifier : IApprovalNotifier
         // Format timestamp in ServiceNow format (YYYY-MM-DD HH:MM:SS)
         var requestedAtFormatted = requestedAtUtc.ToString("yyyy-MM-dd HH:mm:ss");
 
+        var notes = includePasswordRetrievalLink
+            ? $"Password reset request.\n\nApproval Token: {token}\n\nPassword Retrieval Link (one-time use, expires in 10 minutes):\n{passwordRetrievalUrl}"
+            : $"Password reset request.\n\nApproval Token: {token}";
+
         var payload = new
         {
             u_tt_status = "Pending",
             u_tt_user_mail = userEmail,
             u_tt_supervisor_mail = supervisorEmail,
             u_tt_sec_mail = secondaryEmail ?? string.Empty,
-            u_tt_notes = $"Password reset request.\n\nApproval Token: {token}\n\nPassword Retrieval Link (one-time use, expires in 10 minutes):\n{passwordRetrievalUrl}",
+            u_tt_notes = notes,
             u_tt_requested_at = requestedAtFormatted
         };
 

@@ -14,6 +14,7 @@ public interface IApprovalNotifier
         string token,
         string passwordRetrievalUrl,
         DateTime requestedAtUtc,
+        bool includePasswordRetrievalLink,
         CancellationToken ct = default);
 }
 

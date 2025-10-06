@@ -29,6 +29,7 @@ public sealed class ResetRequest
     private readonly int _passwordTtlMinutes;
     private readonly bool _isDev;
     private readonly bool _autoApproveOnServiceNow;
+    private readonly string _approvalFlowMode; // classic | auto_approve | two_step
 
     private static readonly Regex EmailRx =
         new(@"^[^\s@]+@[^\s@]+\.[^\s@]+$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -56,10 +57,12 @@ public sealed class ResetRequest
         _passwordTtlMinutes = int.TryParse(cfg["PASSWORD_TTL_MINUTES"], out var p) ? p : 10;
         _isDev = string.Equals(cfg["AZURE_FUNCTIONS_ENVIRONMENT"], "Development", StringComparison.OrdinalIgnoreCase);
         _autoApproveOnServiceNow = string.Equals(cfg["AUTO_APPROVE_ON_SERVICENOW"], "true", StringComparison.OrdinalIgnoreCase);
+        _approvalFlowMode = (cfg["APPROVAL_FLOW_MODE"] ?? "classic").Trim().ToLowerInvariant();
     }
 
     public sealed record RequestDto(string? userEmail);
     public sealed record ResponseDto(string id, string status, DateTime expiresAtUtc, string? rawToken = null);
+    public sealed record SecondStageResponseDto(string id, string status, DateTime passwordRetrievalExpiresAtUtc);
 
     [Function("ResetRequest")]
     public async Task<HttpResponseData> Run(
@@ -96,13 +99,87 @@ public sealed class ResetRequest
         if (idem is not null && idem.Length > 100)
             return await BadRequest(req, "Idempotency-Key too long");
 
+        // two_step: if already approved, this call issues the retrieval link; if pending, block
+        var isTwoStep = _approvalFlowMode == "two_step";
+        if (isTwoStep)
+        {
+            var latest = await _resets.GetLatestForUserAsync(email, ctx.CancellationToken);
+            if (latest is not null)
+            {
+                if (latest.Status == ResetState.PendingApproval)
+                {
+                    var r = req.CreateResponse(HttpStatusCode.Conflict);
+                    r.Headers.Add("Content-Type", "application/json");
+                    await r.WriteStringAsync("{\"error\":\"Request not approved yet\"}");
+                    return r;
+                }
+                if (latest.Status == ResetState.Approved)
+                {
+                    // If there is a still-active retrieval link, avoid issuing another
+                    if (!latest.PasswordRetrievedAtUtc.HasValue && latest.GeneratedPasswordHash is not null &&
+                        latest.PasswordRetrievalExpiresAtUtc.HasValue && DateTime.UtcNow <= latest.PasswordRetrievalExpiresAtUtc.Value)
+                    {
+                        var r = req.CreateResponse(HttpStatusCode.Conflict);
+                        r.Headers.Add("Content-Type", "application/json");
+                        await r.WriteStringAsync("{\"error\":\"Password retrieval link already issued\"}");
+                        return r;
+                    }
+
+                    // Generate new password and TTL
+                    var now2 = DateTime.UtcNow;
+                    var generatedPassword2 = _passwordGen.GeneratePassword(16);
+                    var encryptedPassword2 = _encryptor.Encrypt(generatedPassword2);
+                    latest.GeneratedPasswordHash = encryptedPassword2;
+                    latest.PasswordRetrievedAtUtc = null;
+                    latest.PasswordRetrievedFromIp = null;
+                    latest.PasswordRetrievalExpiresAtUtc = now2.AddMinutes(_passwordTtlMinutes);
+                    latest.Audit.Add(new AuditEntry { TsUtc = now2, Who = "system", What = "password_issued_post_approval" });
+
+                    await _resets.ReplaceAsync(latest, ctx.CancellationToken);
+
+                    // Send retrieval link via ServiceNow to secondary email (notes only)
+                    var baseUrl2 = _cfg["FUNCTION_APP_BASE_URL"] ?? $"http://localhost:{_cfg["FUNCTIONS_HTTPWORKER_PORT"] ?? "7071"}";
+                    if (!baseUrl2.EndsWith("/")) baseUrl2 += "/";
+                    var passwordRetrievalUrl2 = $"{baseUrl2}api/reset/{latest.Id}/password";
+                    try
+                    {
+                        await _notifier.NotifySupervisorAsync(
+                            requestId: latest.Id,
+                            userEmail: user.Email,
+                            supervisorEmail: user.SupervisorEmail,
+                            secondaryEmail: user.SecondaryEmail,
+                            token: string.Empty,
+                            passwordRetrievalUrl: passwordRetrievalUrl2,
+                            requestedAtUtc: now2,
+                            includePasswordRetrievalLink: true,
+                            ct: ctx.CancellationToken);
+                    }
+                    catch (Exception ex)
+                    {
+                        _log.LogError(ex, "servicenow_notify_failed {RequestId}", latest.Id);
+                    }
+
+                    var res2 = req.CreateResponse(HttpStatusCode.Created);
+                    res2.Headers.Add("Content-Type", "application/json");
+                    await res2.WriteAsJsonAsync(new SecondStageResponseDto(latest.Id, latest.Status.ToString(), latest.PasswordRetrievalExpiresAtUtc!.Value), ctx.CancellationToken);
+                    return res2;
+                }
+            }
+        }
+
         // ---- token gen (32 random bytes, url-safe)
         var tokenRaw = Base64Url(32);
         var tokenHash = _hasher.Hash(tokenRaw);
 
         // ---- generate and encrypt password for one-time retrieval
-        var generatedPassword = _passwordGen.GeneratePassword(16);
-        var encryptedPassword = _encryptor.Encrypt(generatedPassword);
+        // In two_step mode, only generate password when already approved; otherwise generate now
+        var shouldGeneratePasswordNow = !isTwoStep; // two_step: wait until approved
+        string? encryptedPassword = null;
+        if (shouldGeneratePasswordNow)
+        {
+            var generatedPassword = _passwordGen.GeneratePassword(16);
+            encryptedPassword = _encryptor.Encrypt(generatedPassword);
+        }
 
         // ---- build doc
         var now = DateTime.UtcNow;
@@ -124,7 +201,7 @@ public sealed class ResetRequest
             IdempotencyKey = idem,
             // One-time password retrieval fields
             GeneratedPasswordHash = encryptedPassword,
-            PasswordRetrievalExpiresAtUtc = now.AddMinutes(_passwordTtlMinutes),
+            PasswordRetrievalExpiresAtUtc = shouldGeneratePasswordNow ? now.AddMinutes(_passwordTtlMinutes) : (DateTime?)null,
             // TTL optional; leave null until you enable TTL at container level
         };
 
@@ -140,6 +217,9 @@ public sealed class ResetRequest
         bool serviceNowSuccess = false;
         try
         {
+            // Include retrieval link on initial ticket only if not two_step
+            var includeLink = !isTwoStep;
+
             serviceNowSuccess = await _notifier.NotifySupervisorAsync(
                 requestId: id,
                 userEmail: user.Email,
@@ -148,10 +228,11 @@ public sealed class ResetRequest
                 token: tokenRaw,
                 passwordRetrievalUrl: passwordRetrievalUrl,
                 requestedAtUtc: now,
+                includePasswordRetrievalLink: includeLink,
                 ct: ctx.CancellationToken);
 
             // Auto-approve if ServiceNow ticket was created successfully AND auto-approval is enabled
-            if (serviceNowSuccess && _autoApproveOnServiceNow)
+            if (serviceNowSuccess && _autoApproveOnServiceNow && !isTwoStep)
             {
                 doc.Status = ResetState.Approved;
                 doc.Approval.ApprovedAtUtc = DateTime.UtcNow;
@@ -167,7 +248,7 @@ public sealed class ResetRequest
                 _log.LogInformation("reset_request_auto_approved {Email} {RequestId} via ServiceNow ticket creation",
                     email, id);
             }
-            else if (serviceNowSuccess && !_autoApproveOnServiceNow)
+            else if (serviceNowSuccess && (!_autoApproveOnServiceNow || isTwoStep))
             {
                 _log.LogInformation("ServiceNow ticket created for {RequestId}, awaiting manual approval (AUTO_APPROVE_ON_SERVICENOW=false)",
                     id);

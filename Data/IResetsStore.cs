@@ -8,5 +8,6 @@ public interface IResetsStore
     Task<PasswordResetRequest?> GetByIdAsync(string id, string userEmail, CancellationToken ct = default);
     Task<PasswordResetRequest> ReplaceAsync(PasswordResetRequest doc, CancellationToken ct = default);
     Task<PasswordResetRequest?> GetByIdAsync(string id, CancellationToken ct = default);
+    Task<PasswordResetRequest?> GetLatestForUserAsync(string userEmail, CancellationToken ct = default);
 
 }

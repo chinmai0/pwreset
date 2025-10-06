@@ -42,6 +42,22 @@ public sealed class ResetsStore : IResetsStore
         }
         return null;
     }
+    public async Task<PasswordResetRequest?> GetLatestForUserAsync(string userEmail, CancellationToken ct = default)
+    {
+        // Latest by RequestedAtUtc for a given user partition
+        var q = new QueryDefinition("SELECT TOP 1 * FROM c WHERE c.UserEmail = @email ORDER BY c.RequestedAtUtc DESC")
+            .WithParameter("@email", userEmail);
+        using var it = _resets.GetItemQueryIterator<PasswordResetRequest>(
+            q,
+            requestOptions: new QueryRequestOptions { PartitionKey = new PartitionKey(userEmail), MaxItemCount = 1 });
+
+        if (it.HasMoreResults)
+        {
+            var page = await it.ReadNextAsync(ct);
+            return page.Resource.FirstOrDefault();
+        }
+        return null;
+    }
     public async Task<PasswordResetRequest> ReplaceAsync(PasswordResetRequest doc, CancellationToken ct = default)
     {
         var resp = await _resets.ReplaceItemAsync(doc, doc.Id, new PartitionKey(doc.UserEmail), cancellationToken: ct);

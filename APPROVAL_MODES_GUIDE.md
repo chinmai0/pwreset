@@ -2,7 +2,7 @@
 
 ## Quick Reference
 
-The password reset system supports two approval mechanisms controlled by the `AUTO_APPROVE_ON_SERVICENOW` environment variable.
+The password reset system supports three approval mechanisms controlled by environment variables.
 
 ---
 
@@ -12,6 +12,7 @@ The password reset system supports two approval mechanisms controlled by the `AU
 |------|---------------------|----------|----------|
 | **Manual Approval** | `AUTO_APPROVE_ON_SERVICENOW=false`<br>or not set (default) | Requests stay in `PendingApproval` status. Supervisor must approve using token via `/api/reset/approve` | Higher security, requires explicit supervisor approval |
 | **Auto-Approval** | `AUTO_APPROVE_ON_SERVICENOW=true` | Requests automatically transition to `Approved` when ServiceNow ticket is successfully created | Streamlined process, ServiceNow email delivery is the approval |
+| **Two-Step (Supervisor approves in ServiceNow, user requests again for link)** | `APPROVAL_FLOW_MODE=two_step` | First request creates ServiceNow ticket (no retrieval link). When supervisor approves in ServiceNow, ServiceNow calls our webhook to mark `Approved`. User sends a second request to receive a one-time 10m password retrieval link. If second request happens before approval, API returns 409 `Request not approved yet`. | Clear separation of approval (ServiceNow) and delivery (second request) |
 
 ---
 
@@ -58,6 +59,37 @@ reset_request_created {Email} {RequestId} {Expires} PendingApproval
 ---
 
 ## ⚡ Mode 2: Auto-Approval
+## 🔁 Mode 3: Two-Step (Supervisor Approves in ServiceNow, Then User Requests Link)
+
+### Configuration
+```json
+{
+  "APPROVAL_FLOW_MODE": "two_step"
+}
+```
+
+### Workflow
+1. User requests password reset → Status: `PendingApproval` (no retrieval link generated)
+2. ServiceNow ticket created with approval token
+3. Supervisor approves in ServiceNow
+4. ServiceNow calls our webhook `POST /api/servicenow/approval?code=<key>` with `{ requestId, approved: true }`
+5. Our app marks the request `Approved`
+6. User sends another request to `/api/reset/request` → System issues password retrieval link (one-time, 10m TTL) and posts it to ServiceNow (email from ServiceNow)
+
+### Behavior on Early Second Request
+- If the user requests again while status is `PendingApproval`, API returns `409 Conflict` with `{"error":"Request not approved yet"}`.
+
+### API Endpoints Involved
+- Create: `POST /api/reset/request`
+- ServiceNow approval callback: `POST /api/servicenow/approval?code=<function-key>`
+- Retrieve password: `GET /api/reset/{id}/password`
+
+### ServiceNow Setup (Callback)
+- Configure an outbound REST call on approval to invoke the callback endpoint with JSON:
+```json
+{ "requestId": "<id>", "approved": true, "approverEmail": "supervisor@example.com" }
+```
+
 
 ### Configuration
 ```json
