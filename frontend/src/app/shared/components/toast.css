@@ -2,5 +2,27 @@
   position: fixed; bottom: 24px; right: 24px;
   background:#1a2b6b; color:#fff; padding:10px 14px; border-radius:8px;
   box-shadow:0 4px 10px rgba(0,0,0,.15);
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+.toast:hover {
+  opacity: 0.9;
+}
+
+.toast--info {
+  background:#1a2b6b;
+}
+
+.toast--success {
+  background:#2e7d32;
+}
+
+.toast--warn {
+  background:#f57c00;
+}
+
+.toast--error {
+  background:#c62828;
 }
 

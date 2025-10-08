@@ -91,6 +91,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 import { getApiBase } from './api-base';
+import { User, UserValidationResult } from '../models/user.model';
 
 @Injectable({ providedIn: 'root' })
 export class UserService {
@@ -98,16 +99,16 @@ export class UserService {
 
   /**
    * Backend exposes GET /api/users/{email}
-   * This method adapts to the component's expected shape { ok, user?, message? }
+   * Returns typed UserValidationResult
    */
-  validateUser(email: string): Observable<{ ok: boolean; user?: any; message?: string }> {
+  validateUser(email: string): Observable<UserValidationResult> {
     const base = getApiBase();
     return this.http
-      .get<any>(`${base}/users/${encodeURIComponent(email)}`)
+      .get<User>(`${base}/users/${encodeURIComponent(email)}`)
       .pipe(map(user => ({ ok: true, user })));
   }
 
-  /** Stub kept for future use; backend doesn’t expose this in current snapshot. */
+  /** Stub kept for future use; backend doesn't expose this in current snapshot. */
   validateSupervisor(_userEmail: string, _supervisorEmail: string): Observable<{ ok: boolean; message?: string }> {
     return new Observable(sub => {
       sub.next({ ok: true });

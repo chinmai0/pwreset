@@ -1,10 +1,12 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { TicketService } from '../../core/services/ticket';
 import { PageHeaderComponent } from '../../shared/components/page-header';
 import { AlertComponent } from '../../shared/components/alert';
+import { AppStateService } from '../../core/services/app-state.service';
+import { ToastService } from '../../core/services/toast.service';
 
 @Component({
   selector: 'app-ticket-stepper',
@@ -20,6 +22,11 @@ import { AlertComponent } from '../../shared/components/alert';
   styleUrls: ['./ticket-stepper.css']
 })
 export class TicketStepperComponent implements OnInit {
+  private router = inject(Router);
+  private tickets = inject(TicketService);
+  private appState = inject(AppStateService);
+  private toast = inject(ToastService);
+
   ticketId = '';
   userEmail = '';
   message = '';
@@ -27,42 +34,45 @@ export class TicketStepperComponent implements OnInit {
   retrievalExpiresAt: string | null = null;
   submitBusy = false;
 
-  constructor(private router: Router, private tickets: TicketService) {}
-
   ngOnInit(): void {
     const nav = this.router.getCurrentNavigation();
     const fromNav = nav?.extras?.state?.['userEmail'] ?? '';
-    let fromStorage = '';
-    try { fromStorage = sessionStorage.getItem('userEmail') || ''; } catch {}
-    this.userEmail = fromNav || fromStorage || '';
+    const fromState = this.appState.userEmail() || '';
+    this.userEmail = fromNav || fromState;
   }
 
   submit(): void {
     if (!this.userEmail || this.submitBusy) return;
     this.submitBusy = true;
     this.message = '';
+    
     this.tickets.createTicket(this.userEmail, '').subscribe({
-      next: (res: { ok: boolean; ticketId?: string; approved?: boolean; passwordRetrievalExpiresAtUtc?: string; message?: string }) => {
+      next: (res) => {
         if (res.ok && res.ticketId) {
           this.ticketId = res.ticketId;
           this.approved = !!res.approved;
           this.retrievalExpiresAt = res.passwordRetrievalExpiresAtUtc ?? null;
+          
+          // Update app state
+          this.appState.updateState({
+            ticketId: res.ticketId,
+            requestStatus: res.approved ? 'approved' : 'pending'
+          });
+          
           if (this.approved) {
-            (window as any).toast?.('Approved. One-time access link sent.');
+            this.toast.success('Approved. One-time access link sent.');
           } else {
-            (window as any).toast?.('Request created. Waiting for supervisor approval.');
+            this.toast.info('Request created. Waiting for supervisor approval.');
           }
         } else {
           this.message = res.message ?? 'Failed to create request';
-          (window as any).toast?.(this.message);
+          this.toast.error(this.message);
         }
         this.submitBusy = false;
       },
       error: (err: any) => {
         console.error(err);
-        const apiMsg = err?.error?.error || err?.message || 'Server error.';
-        this.message = apiMsg;
-        (window as any).toast?.(this.message);
+        this.message = err.message || 'Server error.';
         this.submitBusy = false;
       }
     });

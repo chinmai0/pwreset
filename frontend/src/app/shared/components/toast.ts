@@ -1,5 +1,6 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { ToastService } from '../../core/services/toast.service';
  
 @Component({
   selector: 'app-toast',
@@ -9,12 +10,15 @@ import { CommonModule } from '@angular/common';
   styleUrls: ['./toast.css']
 })
 export class ToastComponent {
-  message = signal<string | null>(null);
+  private toastService = inject(ToastService);
+  toast = this.toastService.toast;
  
   constructor() {
-    (window as any).toast = (m: string) => {
-      this.message.set(m);
-      setTimeout(() => this.message.set(null), 3000);
-    };
+    // Backward compatibility: expose toast function on window
+    (window as any).toast = (m: string) => this.toastService.info(m);
+  }
+
+  close() {
+    this.toastService.clear();
   }
 }

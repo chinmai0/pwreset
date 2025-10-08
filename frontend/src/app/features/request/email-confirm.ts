@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core'; // Import OnInit
+import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -7,7 +7,10 @@ import { AutoFocusDirective } from '../../shared/directives/auto-focus';
 import { UserService } from '../../core/services/user';
 import { PageHeaderComponent } from '../../shared/components/page-header';
 import { AlertComponent } from '../../shared/components/alert';
-import { SpeechService } from '../../core/services/speech'; // Import SpeechService
+import { SpeechService } from '../../core/services/speech';
+import { AppStateService } from '../../core/services/app-state.service';
+import { ToastService } from '../../core/services/toast.service';
+import { environment } from '../../../environments/environment';
 
 @Component({
   standalone: true,
@@ -24,22 +27,25 @@ import { SpeechService } from '../../core/services/speech'; // Import SpeechServ
   templateUrl: './email-confirm.html',
   styleUrls: ['./email-confirm.css']
 })
-export class EmailConfirmComponent implements OnInit { // Implement OnInit
+export class EmailConfirmComponent implements OnInit {
+  private router = inject(Router);
+  private users = inject(UserService);
+  private speech = inject(SpeechService);
+  private appState = inject(AppStateService);
+  private toast = inject(ToastService);
+
   email = '';
   message = '';
 
-  constructor(
-    private router: Router,
-    private users: UserService,
-    private speech: SpeechService // Inject SpeechService
-  ) {
-    // Retrieve email from navigation state
-    this.email = this.router.getCurrentNavigation()?.extras?.state?.['email'] ?? '';
+  constructor() {
+    // Retrieve email from navigation state or app state
+    const navEmail = this.router.getCurrentNavigation()?.extras?.state?.['email'] ?? '';
+    this.email = navEmail || this.appState.userEmail() || '';
   }
 
   ngOnInit(): void {
     // If an email exists when the component loads, ask for voice confirmation.
-    if (this.email) {
+    if (this.email && environment.enableVoiceConfirmation) {
       this.askForConfirmationByVoice();
     }
   }
@@ -80,10 +86,10 @@ export class EmailConfirmComponent implements OnInit { // Implement OnInit
    */
   validate() {
     this.users.validateUser(this.email).subscribe({
-      next: (res: { ok: boolean; user?: any; message?: string }) => {
+      next: (res) => {
         if (res.ok) {
-          (window as any).toast?.('User found. Asking for supervisor email next.');
-          try { sessionStorage.setItem('userEmail', this.email); } catch {}
+          this.toast.success('User found');
+          this.appState.setUserEmail(this.email);
           this.router.navigate(['/status'], { state: { userEmail: this.email } });
         } else {
           this.message = res.message ?? 'User not found.';
@@ -91,7 +97,7 @@ export class EmailConfirmComponent implements OnInit { // Implement OnInit
       },
       error: (err: any) => {
         console.error(err);
-        this.message = 'Server error';
+        this.message = err.message || 'Server error';
       }
     });
   }

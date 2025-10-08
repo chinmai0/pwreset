@@ -1,21 +1,29 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { map } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { getApiBase } from './api-base';
+import { 
+  ResetRequestDto, 
+  ResetResponseDto, 
+  CreateTicketResult, 
+  TicketStatusResult,
+  StatusDto
+} from '../models/reset.model';
 
 @Injectable({ providedIn: 'root' })
 export class TicketService {
   constructor(private http: HttpClient) {}
 
-  // Maps to POST /api/reset/request
-  // Returns ok plus either ticket id (pending) or retrieval expiry when approved
-  createTicket(userEmail: string, _supervisorEmail: string) {
+  /**
+   * Maps to POST /api/reset/request
+   * Returns ok plus either ticket id (pending) or retrieval expiry when approved
+   */
+  createTicket(userEmail: string, _supervisorEmail: string): Observable<CreateTicketResult> {
     const base = getApiBase();
+    const body: ResetRequestDto = { userEmail };
+    
     return this.http
-      .post<{ id: string; status: string; expiresAtUtc?: string; passwordRetrievalExpiresAtUtc?: string }>(
-        `${base}/reset/request`,
-        { userEmail }
-      )
+      .post<ResetResponseDto>(`${base}/reset/request`, body)
       .pipe(
         map(res => {
           const approved = res.status?.toLowerCase() === 'approved';
@@ -25,22 +33,18 @@ export class TicketService {
             approved,
             passwordRetrievalExpiresAtUtc: res.passwordRetrievalExpiresAtUtc,
             message: undefined
-          } as {
-            ok: boolean;
-            ticketId?: string;
-            approved?: boolean;
-            passwordRetrievalExpiresAtUtc?: string;
-            message?: string;
           };
         })
       );
   }
 
-  // Maps to GET /api/reset/{id}/status
-  ticketStatus(ticketId: string) {
+  /**
+   * Maps to GET /api/reset/{id}/status
+   */
+  ticketStatus(ticketId: string): Observable<TicketStatusResult> {
     const base = getApiBase();
     return this.http
-      .get<{ status: string; [k: string]: any }>(`${base}/reset/${encodeURIComponent(ticketId)}/status`)
+      .get<StatusDto>(`${base}/reset/${encodeURIComponent(ticketId)}/status`)
       .pipe(map(res => ({ status: res.status, details: res })));
   }
 }

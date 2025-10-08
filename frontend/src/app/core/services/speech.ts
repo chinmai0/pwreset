@@ -41,6 +41,8 @@
 import { Injectable } from '@angular/core';
 import * as SpeechSDK from 'microsoft-cognitiveservices-speech-sdk';
 import { getApiBase } from './api-base';
+import { environment } from '../../../environments/environment';
+import { SpeechToken } from '../models/speech.model';
 
 @Injectable({ providedIn: 'root' })
 export class SpeechService {
@@ -57,10 +59,10 @@ export class SpeechService {
       if (!response.ok) {
         throw new Error(`Failed to get speech token: ${response.statusText}`);
       }
-      const data = await response.json();
+      const data: SpeechToken = await response.json();
       this.speechConfig = SpeechSDK.SpeechConfig.fromAuthorizationToken(data.token, data.region);
-      this.speechConfig.speechRecognitionLanguage = 'en-IN';
-      this.speechConfig.speechSynthesisVoiceName = 'en-IN-NeerjaNeural';
+      this.speechConfig.speechRecognitionLanguage = environment.speechRecognitionLanguage;
+      this.speechConfig.speechSynthesisVoiceName = environment.speechSynthesisVoice;
     } catch (error) {
       console.error("Error initializing speech configuration:", error);
       // Invalidate config on error so it can be retried.
