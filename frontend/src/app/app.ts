@@ -11,11 +11,11 @@ import { HttpClient } from '@angular/common/http';
   template: `
     <div class="app-shell">
       <header class="app-topbar">
-        <a routerLink="/" class="brand">Voicing AI Assistant</a>
+        <span class="brand">Voicing AI Assistant</span>
         <nav class="row">
-          <a routerLink="/" routerLinkActive="badge">Home</a>
+          <a [routerLink]="['/']" routerLinkActive="badge" [routerLinkActiveOptions]="{ exact: true }">Home</a>
           <a routerLink="/request" routerLinkActive="badge">Request</a>
-          <a routerLink="/status" routerLinkActive="badge">Status</a>
+          <a routerLink="/status" routerLinkActive="badge">Get Password</a>
         </nav>
         <div class="topbar-right">
           <span class="avatar" title="Signed in">
@@ -42,7 +42,9 @@ export class AppComponent {
   }
 
   toggleTheme() {
-    const isDark = document.body.classList.toggle('theme-dark');
+    const doc = document.documentElement;
+    const isDark = doc.classList.toggle('theme-dark');
+    try { sessionStorage.setItem('theme', isDark ? 'dark' : 'light'); } catch {}
     (window as any).toast?.(isDark ? 'Dark theme on' : 'Light theme on');
   }
 }
