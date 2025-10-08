@@ -1,0 +1,30 @@
+<app-page-header title="Request" subtitle="Step 1 of 3 · Capture your email">
+<a routerLink="/status" class="btn">View Status</a>
+</app-page-header>
+<section class="card stack">
+<div class="stepper">
+<div class="step step--active"><span class="icon">1</span> Capture Email</div>
+<div class="step"><span class="icon">2</span> Confirm</div>
+<div class="step"><span class="icon">3</span> Supervisor</div>
+</div>
+<h2 class="mt-4">Say your work email</h2>
+<app-alert class="mt-2">
+Speak clearly. Example: <em>“john dot doe at contoso dot com”</em>.
+</app-alert>
+<div class="row mt-4">
+<app-mic-button
+[busy]="busy()"
+[listening]="listening()"
+(start)="startRecording()"
+(stop)="stopRecording()">
+</app-mic-button>
+</div>
+<div class="mt-4" *ngIf="transcript()">
+<div class="badge">Heard</div>
+<p class="mt-2">{{ transcript() }}</p>
+<div class="row mt-3">
+<button class="btn btn--primary" (click)="confirm()">Continue</button>
+<button class="btn" (click)="startRecording()">Re-record</button>
+</div>
+</div>
+</section>

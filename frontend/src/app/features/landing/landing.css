@@ -1,0 +1,16 @@
+/* Home banner echoes hero accents in LIGHT theme */
+.home-banner{
+margin: 8px auto 18px;
+padding: 22px 24px;
+border-radius: 16px;
+background:
+radial-gradient(640px 240px at 85% 0%, color-mix)(in oklab, var(--accent-1) 12%, transparent) 0, transparent radial-gradient(520px 220px at 0% 100%, color-mix)(in oklab, var(--accent-2) 10%, transparent) 0, transparent var(--surface);
+border:1px solid var(--line);
+box-shadow: var(--shadow-1);
+}
+.home-banner h2{
+margin:0 0 6px;
+font-size: clamp(20px, 2.4vw, 28px);
+line-height:1.1;
+}
+.home-banner p{ margin:0; color: var(--muted) }

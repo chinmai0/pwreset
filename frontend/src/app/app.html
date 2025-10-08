@@ -1,0 +1,18 @@
+<header class="app-header">
+  <a routerLink="/" class="brand">Voicing AI Assistant</a>
+  <nav>
+    <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{exact:true}">Home</a>
+    <a routerLink="/request" routerLinkActive="active">Request</a>
+    <a routerLink="/status" routerLinkActive="active">Status</a>
+    <button (click)="triggerApiCall()">Trigger API</button> 
+  </nav>
+</header>
+
+<main class="app-main">
+  
+
+  <router-outlet></router-outlet>
+</main>
+
+<app-toast></app-toast>
+

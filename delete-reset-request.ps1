@@ -21,4 +21,3 @@ Write-Host "Alternatively, you can use the Cosmos DB query:" -ForegroundColor Ye
 Write-Host "SELECT * FROM c WHERE c.userEmail = '$UserEmail'" -ForegroundColor Green
 Write-Host ""
 Write-Host "After deletion, run: .\test-flow3.ps1" -ForegroundColor Cyan
-

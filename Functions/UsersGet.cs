@@ -27,7 +27,7 @@ public sealed class UsersGet
 
     [Function("UsersGet")]
     public async Task<HttpResponseData> Run(
-        [HttpTrigger(AuthorizationLevel.Function, "get", Route = "users/{email}")]
+        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "users/{email}")]
         HttpRequestData req,
         string email,
         FunctionContext ctx)

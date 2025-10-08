@@ -24,7 +24,7 @@ public sealed class ResetStatus
 
     [Function("ResetStatus")]
     public async Task<HttpResponseData> Run(
-        [HttpTrigger(AuthorizationLevel.Function, "get", Route = "reset/{id}/status")]
+        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "reset/{id}/status")]
         HttpRequestData req,
         string id,
         FunctionContext ctx)

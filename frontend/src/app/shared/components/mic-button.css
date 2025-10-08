@@ -1,0 +1,46 @@
+.mic-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  cursor: pointer;
+  transition: 0.2s;
+  font: var(--label);
+}
+
+.mic-btn:hover {
+  box-shadow: var(--shadow-2);
+}
+
+.mic-btn .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.mic-btn.listening {
+  outline: 2px solid color-mix(in oklab, var(--danger) 18%, transparent);
+  border-color: var(--danger);
+}
+
+.mic-btn.listening .dot {
+  background: var(--danger);
+  animation: pulse 0.9s infinite;
+}
+
+@keyframes pulse {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.25);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
