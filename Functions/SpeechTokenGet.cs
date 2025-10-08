@@ -49,7 +49,7 @@ public sealed class SpeechTokenGet
             {
                 var rBad = req.CreateResponse(HttpStatusCode.BadGateway);
                 rBad.Headers.Add("Content-Type", "application/json");
-                await rBad.WriteStringAsync($"{\"error\":\"Failed to get speech token ({(int)resp.StatusCode}).\"}");
+                await rBad.WriteStringAsync($"{{\"error\":\"Failed to get speech token ({(int)resp.StatusCode}).\"}}");
                 return rBad;
             }
 

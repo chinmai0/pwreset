@@ -90,32 +90,28 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
-import { API_BASE } from './api-base';
-
-interface UserDto {
-  email: string;
-  firstName?: string;
-  lastName?: string;
-  supervisorEmail: string;
-  secondaryEmail?: string;
-  department?: string;
-}
+import { getApiBase } from './api-base';
 
 @Injectable({ providedIn: 'root' })
 export class UserService {
   constructor(private http: HttpClient) {}
 
+  /**
+   * Backend exposes GET /api/users/{email}
+   * This method adapts to the component's expected shape { ok, user?, message? }
+   */
   validateUser(email: string): Observable<{ ok: boolean; user?: any; message?: string }> {
-    // Calls backend GET /api/users/{email}. If found, maps to ok:true.
+    const base = getApiBase();
     return this.http
-      .get<UserDto>(`${API_BASE}/users/${encodeURIComponent(email)}`)
-      .pipe(map((user: UserDto) => ({ ok: true, user })));
+      .get<any>(`${base}/users/${encodeURIComponent(email)}`)
+      .pipe(map(user => ({ ok: true, user })));
   }
 
-  validateSupervisor(userEmail: string, supervisorEmail: string): Observable<{ ok: boolean; message?: string }> {
-    // Placeholder: not implemented on backend in this repo; assume true for MVP
-    return this.http
-      .get(`${API_BASE}/healthz`, { responseType: 'text' as const })
-      .pipe(map(() => ({ ok: true })));
+  /** Stub kept for future use; backend doesn’t expose this in current snapshot. */
+  validateSupervisor(_userEmail: string, _supervisorEmail: string): Observable<{ ok: boolean; message?: string }> {
+    return new Observable(sub => {
+      sub.next({ ok: true });
+      sub.complete();
+    });
   }
 }

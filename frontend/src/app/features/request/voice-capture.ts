@@ -1,49 +1,33 @@
-import { Component, signal } from '@angular/core';
-import { Router } from '@angular/router';
-import { CommonModule } from '@angular/common';
+import { Component } from '@angular/core';
 import { SpeechService } from '../../core/services/speech';
-import { MicButtonComponent } from '../../shared/components/mic-button';
-import { PageHeaderComponent } from '../../shared/components/page-header';
-import { AlertComponent } from '../../shared/components/alert';
 @Component({
 selector: 'app-voice-capture',
 standalone: true,
-imports: [CommonModule, PageHeaderComponent, AlertComponent, MicButtonComponent],
 templateUrl: './voice-capture.html',
 styleUrls: ['./voice-capture.css']
 })
 export class VoiceCaptureComponent {
-transcript = signal('');
-listening = signal(false);
-busy = signal(false);
-constructor(private speech: SpeechService, private router: Router) {}
-async startRecording() {
+transcript: string = '';
+response: string = '';
+isListening: boolean = false;
+constructor(private speechService: SpeechService) {}
+async startListening() {
+this.isListening = true;
 try {
-this.transcript.set('');
-this.listening.set(true);
-this.busy.set(false);
-await this.speech.startListening('en-IN');
+this.transcript = await this.speechService.startListening();
+this.isListening = false;
+// Call backend API for processing transcript
+const res = await fetch('http://127.0.0.1:7071/api/process-text', {
+method: 'POST',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({ text: this.transcript })
+});
+const data = await res.json();
+this.response = data.reply || 'No response from backend';
+await this.speechService.speakText(this.response);
 } catch (err) {
-console.error('Start failed', err);
-alert('Mic/Speech failed');
+console.error(err);
+this.isListening = false;
 }
-}
-async stopRecording() {
-try {
-this.busy.set(true);
-const text = await this.speech.stopListening();
-this.transcript.set(text);
-} catch (err) {
-console.error('Stop failed', err);
-alert('Mic/Speech failed');
-} finally {
-this.listening.set(false);
-this.busy.set(false);
-}
-}
-confirm() {
-this.router.navigate(['/request/confirm'], {
-state: { email: this.transcript() }
-}).catch(err => console.error('Navigation error:', err));
 }
 }

@@ -20,34 +20,50 @@ import { AlertComponent } from '../../shared/components/alert';
   styleUrls: ['./ticket-stepper.css']
 })
 export class TicketStepperComponent implements OnInit {
-  supervisorEmail = '';
   ticketId = '';
   userEmail = '';
   message = '';
+  approved = false;
+  retrievalExpiresAt: string | null = null;
+  submitBusy = false;
 
   constructor(private router: Router, private tickets: TicketService) {}
 
   ngOnInit(): void {
     const nav = this.router.getCurrentNavigation();
-    this.userEmail = nav?.extras?.state?.['userEmail'] ?? '';
+    const fromNav = nav?.extras?.state?.['userEmail'] ?? '';
+    let fromStorage = '';
+    try { fromStorage = sessionStorage.getItem('userEmail') || ''; } catch {}
+    this.userEmail = fromNav || fromStorage || '';
   }
 
   submit(): void {
-    this.tickets.createTicket(this.userEmail, this.supervisorEmail).subscribe({
-      next: (res: { ok: boolean; ticketId?: string; message?: string }) => {
+    if (!this.userEmail || this.submitBusy) return;
+    this.submitBusy = true;
+    this.message = '';
+    this.tickets.createTicket(this.userEmail, '').subscribe({
+      next: (res: { ok: boolean; ticketId?: string; approved?: boolean; passwordRetrievalExpiresAtUtc?: string; message?: string }) => {
         if (res.ok && res.ticketId) {
           this.ticketId = res.ticketId;
-          this.message = '';
-          (window as any).toast?.('Ticket created. Awaiting approval.');
+          this.approved = !!res.approved;
+          this.retrievalExpiresAt = res.passwordRetrievalExpiresAtUtc ?? null;
+          if (this.approved) {
+            (window as any).toast?.('Approved. One-time access link sent.');
+          } else {
+            (window as any).toast?.('Request created. Waiting for supervisor approval.');
+          }
         } else {
-          this.message = res.message ?? 'Failed to create ticket';
+          this.message = res.message ?? 'Failed to create request';
           (window as any).toast?.(this.message);
         }
+        this.submitBusy = false;
       },
       error: (err: any) => {
         console.error(err);
-        this.message = 'Server error.';
+        const apiMsg = err?.error?.error || err?.message || 'Server error.';
+        this.message = apiMsg;
         (window as any).toast?.(this.message);
+        this.submitBusy = false;
       }
     });
   }

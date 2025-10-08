@@ -1,1 +1,25 @@
-/* page-specific tweaks only */
+.voice-capture-container {
+text-align: center;
+margin-top: 60px;
+color: #333;
+}
+.mic-button {
+background-color: #0078d4;
+color: white;
+border: none;
+border-radius: 50px;
+padding: 15px 30px;
+font-size: 1.2rem;
+cursor: pointer;
+transition: all 0.3s ease;
+}
+.mic-button:hover {
+background-color: #005ea0;
+}
+.output-section {
+margin-top: 30px;
+padding: 15px;
+border: 1px solid #ccc;
+border-radius: 10px;
+background-color: #f9f9f9;
+}

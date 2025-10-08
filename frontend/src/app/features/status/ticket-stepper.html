@@ -1,4 +1,4 @@
-<app-page-header title="Status" subtitle="Step 3 of 3 · Supervisor approval">
+<app-page-header title="Get Password" subtitle="Request status and delivery">
   <a class="btn" routerLink="/request/confirm" [state]="{ email: userEmail }">Back</a>
 </app-page-header>
 
@@ -6,27 +6,23 @@
   <div class="stepper">
     <div class="step"><span class="icon">1</span> Capture Email</div>
     <div class="step"><span class="icon">2</span> Confirm</div>
-    <div class="step step--active"><span class="icon">3</span> Supervisor</div>
+    <div class="step step--active"><span class="icon">3</span> Get Password</div>
   </div>
 
-  <h2 class="mt-4">Supervisor approval</h2>
-  <p class="help">We’ll send an approval request to your supervisor.</p>
+  <h2 class="mt-4">Get your password</h2>
+  <p class="help">Create or resume your request. We’ll handle supervisor approval.</p>
 
   <div class="form-field mt-3">
-    <label class="label" for="sup">Supervisor email</label>
-    <input
-      id="sup"
-      [(ngModel)]="supervisorEmail"
-      type="email"
-      class="input"
-      placeholder="supervisor@company.com"
-    />
+    <label class="label">User</label>
     <div class="help">For: <strong>{{ userEmail }}</strong></div>
   </div>
 
   <div class="row mt-4">
-    <button class="btn btn--primary" (click)="submit()">Create Ticket</button>
+    <button class="btn btn--primary" (click)="submit()" [disabled]="!userEmail || submitBusy">
+      {{ submitBusy ? 'Working…' : 'Get Password' }}
+    </button>
   </div>
+  <div class="help" *ngIf="!userEmail">Please start from the capture step to provide your email.</div>
 
   <app-alert *ngIf="message" type="danger" class="mt-3">
     {{ message }}
@@ -35,37 +31,16 @@
   <ng-container *ngIf="ticketId">
     <div class="card mt-6">
       <h3>
-        Request timeline <span class="badge">Ticket {{ ticketId }}</span>
+        Status <span class="badge">Ticket {{ ticketId }}</span>
       </h3>
       <div class="stack mt-3" style="--gap:12px">
-        <div class="row" style="align-items:center; gap:12px">
-          <span class="dot" style="background:var(--ok)"></span>
-          <div>
-            <strong>Ticket created</strong>
-            <div class="help">We've registered your request.</div>
-          </div>
-        </div>
-        <div class="row" style="align-items:center; gap:12px">
-          <span class="dot" style="background:var(--warn)"></span>
-          <div>
-            <strong>Waiting for supervisor approval</strong>
-            <div class="help">
-              We notified your supervisor at <em>{{ supervisorEmail }}</em>.
-            </div>
-          </div>
-        </div>
-        <div class="row" style="align-items:center; gap:12px">
-          <span class="dot" style="background:var(--brand-700)"></span>
-          <div>
-            <strong>Password reset</strong>
-            <div class="help">
-              On approval, a new password is sent to your secondary email.
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="row mt-4">
-        <a class="btn" routerLink="/status/success">Simulate success</a>
+        <app-alert *ngIf="!approved" type="info">
+          Your supervisor has not yet approved the request.
+        </app-alert>
+        <app-alert *ngIf="approved" type="success">
+          Email with a one-time access link was sent. The link expires in 10 minutes.
+        </app-alert>
+        <div class="help" *ngIf="approved && retrievalExpiresAt">Expires at: {{ retrievalExpiresAt | date:'short' }}</div>
       </div>
     </div>
   </ng-container>

@@ -1,9 +1,9 @@
 <header class="app-header">
-  <a routerLink="/" class="brand">Voicing AI Assistant</a>
+  <span class="brand">Voicing AI Assistant</span>
   <nav>
-    <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{exact:true}">Home</a>
+    <a [routerLink]="['/']" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Home</a>
     <a routerLink="/request" routerLinkActive="active">Request</a>
-    <a routerLink="/status" routerLinkActive="active">Status</a>
+    <a routerLink="/status" routerLinkActive="active">Get Password</a>
     <button (click)="triggerApiCall()">Trigger API</button> 
   </nav>
 </header>

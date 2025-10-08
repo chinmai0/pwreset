@@ -38,130 +38,80 @@
 // }
 
 
-
-
 import { Injectable } from '@angular/core';
-
-import { HttpClient } from '@angular/common/http';
-
-import { firstValueFrom } from 'rxjs';
-import { API_BASE } from './api-base';
-
-import * as sdk from 'microsoft-cognitiveservices-speech-sdk';
+import * as SpeechSDK from 'microsoft-cognitiveservices-speech-sdk';
+import { getApiBase } from './api-base';
 
 @Injectable({ providedIn: 'root' })
-
 export class SpeechService {
+  private speechConfig: SpeechSDK.SpeechConfig | null = null;
+  private synthesizer: SpeechSDK.SpeechSynthesizer | null = null;
 
-  private recognizer?: sdk.SpeechRecognizer;
-
-  private recognizingText: string = '';
-
-  constructor(private http: HttpClient) {}
-
-private async getToken(): Promise<{ token: string; region: string }> {
-  try {
-    console.log('🔄 Requesting speech token from backend...');
-    const response = await firstValueFrom(
-      this.http.get<{ token: string; region: string }>(`${API_BASE}/speech-token`)
-    );
-    console.log('✅ Speech token received:', response);
-    return response;
-  } catch (error) {
-    console.error('❌ Failed to fetch speech token:', error);
-    throw error;
-  }
-}
-
-  async startListening(language = 'en-IN'): Promise<void> {
-
-    if (this.recognizer) return; // already running
-
-    const { token, region } = await this.getToken();
-
-    const speechConfig = sdk.SpeechConfig.fromAuthorizationToken(token, region);
-
-    speechConfig.speechRecognitionLanguage = language;
-
-    const audioConfig = sdk.AudioConfig.fromDefaultMicrophoneInput();
-
-    this.recognizer = new sdk.SpeechRecognizer(speechConfig, audioConfig);
-
-    this.recognizingText = '';
-
-    this.recognizer.recognizing = (_, e) => {
-
-      if (e.result?.text) {
-
-        this.recognizingText = e.result.text;
-
-        console.log('Partial:', e.result.text);
-
+  private async initSpeechConfig() {
+    // Only fetch the token and create the config if it doesn't already exist.
+    if (this.speechConfig) {
+      return;
+    }
+    try {
+      const response = await fetch(`${getApiBase()}/speech-token`);
+      if (!response.ok) {
+        throw new Error(`Failed to get speech token: ${response.statusText}`);
       }
-
-    };
-
-    this.recognizer.recognized = (_, e) => {
-
-      if (e.result?.text) {
-
-        this.recognizingText += ' ' + e.result.text;
-
-        console.log('Recognized:', e.result.text);
-
-      }
-
-    };
-
-    this.recognizer.canceled = (_, e) => {
-
-      console.error('Canceled:', e.errorDetails);
-
-    };
-
-    this.recognizer.sessionStopped = () => {
-
-      console.log('Session stopped');
-
-    };
-
-    console.log('🎙️ Started listening...');
-
-    this.recognizer.startContinuousRecognitionAsync();
-
+      const data = await response.json();
+      this.speechConfig = SpeechSDK.SpeechConfig.fromAuthorizationToken(data.token, data.region);
+      this.speechConfig.speechRecognitionLanguage = 'en-IN';
+      this.speechConfig.speechSynthesisVoiceName = 'en-IN-NeerjaNeural';
+    } catch (error) {
+      console.error("Error initializing speech configuration:", error);
+      // Invalidate config on error so it can be retried.
+      this.speechConfig = null;
+      throw error; // Re-throw the error to be caught by the calling function.
+    }
   }
 
-  async stopListening(): Promise<string> {
+  async startListening(): Promise<string> {
+    await this.initSpeechConfig();
+    const audioConfig = SpeechSDK.AudioConfig.fromDefaultMicrophoneInput();
+    const recognizer = new SpeechSDK.SpeechRecognizer(this.speechConfig!, audioConfig);
 
-    return new Promise((resolve) => {
-
-      if (!this.recognizer) {
-
-        resolve('');
-
-        return;
-
-      }
-
-      console.log('⏹️ Stopping recognition...');
-
-      this.recognizer.stopContinuousRecognitionAsync(() => {
-
-        const finalText = this.recognizingText.trim();
-
-        this.recognizer?.close();
-
-        this.recognizer = undefined;
-
-        console.log('Final recognized text:', finalText);
-
-        resolve(finalText);
-
+    return new Promise((resolve, reject) => {
+      recognizer.recognizeOnceAsync(result => {
+        recognizer.close(); // Clean up the recognizer.
+        if (result.reason === SpeechSDK.ResultReason.RecognizedSpeech) {
+          resolve(result.text);
+        } else {
+          // Provide a more descriptive error message.
+          reject(`Speech could not be recognized. Reason: ${SpeechSDK.ResultReason[result.reason]}`);
+        }
+      }, error => {
+        recognizer.close(); // Clean up on error as well.
+        reject(error);
       });
-
     });
-
   }
 
+  // --- THIS IS THE CORRECTED METHOD ---
+  async speakText(text: string): Promise<void> {
+    await this.initSpeechConfig();
+    const audioConfig = SpeechSDK.AudioConfig.fromDefaultSpeakerOutput();
+    this.synthesizer = new SpeechSDK.SpeechSynthesizer(this.speechConfig!, audioConfig);
+
+    return new Promise((resolve, reject) => {
+      this.synthesizer!.speakTextAsync(
+        text,
+        result => {
+          this.synthesizer!.close(); // Clean up the synthesizer.
+          if (result.reason === SpeechSDK.ResultReason.SynthesizingAudioCompleted) {
+            resolve(); // Resolve the promise ONLY when speaking is complete.
+          } else {
+            reject(`Speech synthesis failed. Reason: ${SpeechSDK.ResultReason[result.reason]}`);
+          }
+        },
+        error => {
+          this.synthesizer!.close(); // Clean up on error.
+          reject(error);
+        }
+      );
+    });
+  }
 }
- 

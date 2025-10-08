@@ -1,29 +1,46 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { map } from 'rxjs';
-import { API_BASE } from './api-base';
-
-interface ResetRequestResponse {
-  id: string;
-  status: string;
-  expiresAtUtc?: string;
-  passwordRetrievalExpiresAtUtc?: string;
-}
+import { getApiBase } from './api-base';
 
 @Injectable({ providedIn: 'root' })
 export class TicketService {
   constructor(private http: HttpClient) {}
 
-  createTicket(userEmail: string, supervisorEmail: string) {
-    // Use backend ResetRequest endpoint. Returns 201 with { id, status, ... }
+  // Maps to POST /api/reset/request
+  // Returns ok plus either ticket id (pending) or retrieval expiry when approved
+  createTicket(userEmail: string, _supervisorEmail: string) {
+    const base = getApiBase();
     return this.http
-      .post<ResetRequestResponse>(`${API_BASE}/reset/request`, { userEmail })
-      .pipe(map((res: ResetRequestResponse) => ({ ok: res.status === 'PendingApproval' || res.status === 'Approved', ticketId: res.id })));
+      .post<{ id: string; status: string; expiresAtUtc?: string; passwordRetrievalExpiresAtUtc?: string }>(
+        `${base}/reset/request`,
+        { userEmail }
+      )
+      .pipe(
+        map(res => {
+          const approved = res.status?.toLowerCase() === 'approved';
+          return {
+            ok: true,
+            ticketId: res.id,
+            approved,
+            passwordRetrievalExpiresAtUtc: res.passwordRetrievalExpiresAtUtc,
+            message: undefined
+          } as {
+            ok: boolean;
+            ticketId?: string;
+            approved?: boolean;
+            passwordRetrievalExpiresAtUtc?: string;
+            message?: string;
+          };
+        })
+      );
   }
 
+  // Maps to GET /api/reset/{id}/status
   ticketStatus(ticketId: string) {
-    return this.http.get<{ id: string; status: string; requestedAtUtc: string; expiresAtUtc: string }>(
-      `${API_BASE}/reset/${encodeURIComponent(ticketId)}/status`
-    );
+    const base = getApiBase();
+    return this.http
+      .get<{ status: string; [k: string]: any }>(`${base}/reset/${encodeURIComponent(ticketId)}/status`)
+      .pipe(map(res => ({ status: res.status, details: res })));
   }
 }

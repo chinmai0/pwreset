@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core'; // Import OnInit
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -7,6 +7,7 @@ import { AutoFocusDirective } from '../../shared/directives/auto-focus';
 import { UserService } from '../../core/services/user';
 import { PageHeaderComponent } from '../../shared/components/page-header';
 import { AlertComponent } from '../../shared/components/alert';
+import { SpeechService } from '../../core/services/speech'; // Import SpeechService
 
 @Component({
   standalone: true,
@@ -23,19 +24,66 @@ import { AlertComponent } from '../../shared/components/alert';
   templateUrl: './email-confirm.html',
   styleUrls: ['./email-confirm.css']
 })
-export class EmailConfirmComponent {
+export class EmailConfirmComponent implements OnInit { // Implement OnInit
   email = '';
   message = '';
 
-  constructor(private router: Router, private users: UserService) {
+  constructor(
+    private router: Router,
+    private users: UserService,
+    private speech: SpeechService // Inject SpeechService
+  ) {
+    // Retrieve email from navigation state
     this.email = this.router.getCurrentNavigation()?.extras?.state?.['email'] ?? '';
   }
 
+  ngOnInit(): void {
+    // If an email exists when the component loads, ask for voice confirmation.
+    if (this.email) {
+      this.askForConfirmationByVoice();
+    }
+  }
+
+  /**
+   * Asks the user to confirm the captured email address using text-to-speech
+   * and listens for a "yes" or "no" response.
+   */
+  private async askForConfirmationByVoice() {
+    // Format the email to be spoken clearly (e.g., "at" instead of "@")
+    const speakableEmail = this.email.replace(/@/g, ' at ').replace(/\./g, ' dot ');
+    const question = `I have your email as ${speakableEmail}. Is that correct? Please say yes or no.`;
+
+    try {
+      // 1. Ask the question out loud
+      await this.speech.speakText(question);
+
+      // 2. Listen for the user's response
+      const response = await this.speech.startListening();
+
+      // 3. Process the response
+      if (response && response.toLowerCase().includes('yes')) {
+        await this.speech.speakText('Thank you. Validating now.');
+        this.validate(); // If "yes", proceed with validation
+      } else {
+        await this.speech.speakText('My apologies. Please use the "Re-record" button to try again.');
+      }
+    } catch (error) {
+      console.error('Voice confirmation failed:', error);
+      // Fallback message if speech recognition fails
+      await this.speech.speakText('I had trouble understanding. Please use the buttons on the screen to continue.');
+    }
+  }
+
+  /**
+   * Validates the user's email against the backend service.
+   * This method can be triggered by voice or by clicking the "Looks good" button.
+   */
   validate() {
     this.users.validateUser(this.email).subscribe({
       next: (res: { ok: boolean; user?: any; message?: string }) => {
         if (res.ok) {
           (window as any).toast?.('User found. Asking for supervisor email next.');
+          try { sessionStorage.setItem('userEmail', this.email); } catch {}
           this.router.navigate(['/status'], { state: { userEmail: this.email } });
         } else {
           this.message = res.message ?? 'User not found.';

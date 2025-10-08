@@ -1,0 +1,78 @@
+.voice-capture-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 2rem;
+  gap: 1.5rem; /* Adds space between elements */
+}
+
+.assistant-response {
+  font-size: 1.25rem;
+  font-weight: 500;
+  min-height: 50px; /* Prevents layout shift as text changes */
+  color: #333;
+}
+
+.button-container {
+  margin: 1rem 0;
+}
+
+.mic-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1rem 2rem;
+  font-size: 1.2rem;
+  border-radius: 50px;
+  border: 2px solid #007bff;
+  background-color: #007bff;
+  color: white;
+  cursor: pointer;
+  transition: all 0.2s ease-in-out;
+}
+
+.mic-button:disabled {
+  cursor: not-allowed;
+  background-color: #0056b3;
+}
+
+.mic-button:not(:disabled):hover {
+  background-color: #0056b3;
+  border-color: #0056b3;
+}
+
+/* Pulsing animation for the listening state */
+.mic-button.listening {
+  animation: pulse 1.5s infinite;
+}
+
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(0, 123, 255, 0.7);
+  }
+  70% {
+    box-shadow: 0 0 0 20px rgba(0, 123, 255, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(0, 123, 255, 0);
+  }
+}
+
+.captured-email-section {
+  width: 100%;
+  max-width: 400px;
+  text-align: left;
+}
+
+.input[readonly] {
+  background-color: #e9ecef;
+  cursor: default;
+}
+
+.manual-override {
+  display: flex;
+  gap: 1rem;
+  margin-top: 1rem;
+}
