@@ -47,4 +47,22 @@ export class TicketService {
       .get<StatusDto>(`${base}/reset/${encodeURIComponent(ticketId)}/status`)
       .pipe(map(res => ({ status: res.status, details: res })));
   }
+
+  /**
+   * DEV ONLY: Manually approve a pending request for testing
+   * Maps to POST /api/dev/approve
+   */
+  devApproveRequest(requestId: string, userEmail: string): Observable<{ ok: boolean; message?: string }> {
+    const base = getApiBase();
+    const body = { requestId, userEmail };
+    
+    return this.http
+      .post<{ id: string; status: string; message: string }>(`${base}/dev/approve`, body)
+      .pipe(
+        map(res => ({
+          ok: true,
+          message: res.message
+        }))
+      );
+  }
 }

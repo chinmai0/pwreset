@@ -229,6 +229,11 @@ body::before {
   border-color: transparent;
   color: white;
 }
+.btn--warning {
+  background: var(--warn);
+  border-color: transparent;
+  color: white;
+}
 .btn--ghost {
   background: transparent;
 }

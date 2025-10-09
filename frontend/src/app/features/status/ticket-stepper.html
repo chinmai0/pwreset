@@ -41,6 +41,18 @@
           Email with a one-time access link was sent. The link expires in 10 minutes.
         </app-alert>
         <div class="help" *ngIf="approved && retrievalExpiresAt">Expires at: {{ retrievalExpiresAt | date:'short' }}</div>
+        
+        <!-- DEV ONLY: Bypass approval button -->
+        <div *ngIf="isDev && !approved" class="mt-3">
+          <button 
+            class="btn btn--warning" 
+            (click)="bypassApproval()" 
+            [disabled]="bypassBusy"
+            title="Development only: Manually approve this request for testing">
+            {{ bypassBusy ? 'Approving…' : '🔓 Bypass Approval (Dev Only)' }}
+          </button>
+          <div class="help mt-2">⚠️ Development feature: Manually approve without supervisor</div>
+        </div>
       </div>
     </div>
   </ng-container>

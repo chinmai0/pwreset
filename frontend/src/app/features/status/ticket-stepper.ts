@@ -7,6 +7,7 @@ import { PageHeaderComponent } from '../../shared/components/page-header';
 import { AlertComponent } from '../../shared/components/alert';
 import { AppStateService } from '../../core/services/app-state.service';
 import { ToastService } from '../../core/services/toast.service';
+import { environment } from 'environments/environment';
 
 @Component({
   selector: 'app-ticket-stepper',
@@ -33,6 +34,8 @@ export class TicketStepperComponent implements OnInit {
   approved = false;
   retrievalExpiresAt: string | null = null;
   submitBusy = false;
+  bypassBusy = false;
+  isDev = !environment.production;
 
   ngOnInit(): void {
     const nav = this.router.getCurrentNavigation();
@@ -74,6 +77,36 @@ export class TicketStepperComponent implements OnInit {
         console.error(err);
         this.message = err.message || 'Server error.';
         this.submitBusy = false;
+      }
+    });
+  }
+
+  /**
+   * DEV ONLY: Manually approve the pending request for testing
+   */
+  bypassApproval(): void {
+    if (!this.ticketId || !this.userEmail || this.bypassBusy || !this.isDev) return;
+    
+    this.bypassBusy = true;
+    this.message = '';
+    
+    this.tickets.devApproveRequest(this.ticketId, this.userEmail).subscribe({
+      next: (res) => {
+        if (res.ok) {
+          this.toast.success('Request approved! Now click "Get Password" again to retrieve it.');
+          this.approved = false; // Reset so user can click Get Password again
+          this.ticketId = ''; // Reset ticket display
+        } else {
+          this.message = res.message ?? 'Failed to approve request';
+          this.toast.error(this.message);
+        }
+        this.bypassBusy = false;
+      },
+      error: (err: any) => {
+        console.error(err);
+        this.message = err.error?.error || err.message || 'Server error.';
+        this.toast.error(this.message);
+        this.bypassBusy = false;
       }
     });
   }
