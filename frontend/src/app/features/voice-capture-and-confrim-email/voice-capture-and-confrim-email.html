@@ -8,31 +8,14 @@
 
   <!-- Voice interaction button -->
   <div class="button-container">
-    <button (click)="toggleMic()" class="mic-button" [class.listening]="isListening">
+    <button (click)="handleVoiceCommand()" [disabled]="isListening" class="mic-button" [class.listening]="isListening">
       <span class="icon">🎤</span>
-      <span class="text">{{ isListening ? 'Stop' : 'Push to Talk' }}</span>
+      <span class="text">{{ isListening ? 'Listening...' : 'Push to Talk' }}</span>
     </button>
   </div>
 
-  <!-- Development: manual email entry (optional alongside voice) -->
-  <div class="form-field" *ngIf="isDev">
-    <label class="label" for="dev-email">Work email (development mode)</label>
-    <input
-      id="dev-email"
-      [(ngModel)]="email"
-      type="email"
-      class="input"
-      placeholder="name@company.com"
-      appAutoFocus
-    />
-    <div class="help" *ngIf="email">Masked: {{ email | maskEmail }}</div>
-    <div class="row mt-4">
-      <button class="btn btn--primary" (click)="goToConfirm()" [disabled]="!email">Looks good</button>
-    </div>
-  </div>
-
-  <!-- Display the captured email once it's available (prod only; in dev use the input above) -->
-  <div class="captured-email-section" *ngIf="email && !isDev">
+  <!-- Display the captured email once it's available -->
+  <div class="captured-email-section" *ngIf="email">
     <label class="label" for="email">Captured Email</label>
     <input
       id="email"
@@ -43,6 +26,12 @@
       readonly
     />
     <div class="help">Masked: {{ email | maskEmail }}</div>
+  </div>
+
+  <!-- Manual override buttons appear during the confirmation step -->
+  <div class="manual-override" *ngIf="step === 'confirm' && !isListening">
+    <button class="btn btn--primary" (click)="validate()">Yes, Looks Good</button>
+    <button class="btn" (click)="handleConfirmation('no')">No, Re-record</button>
   </div>
 
   <app-alert *ngIf="message" type="danger" class="mt-3">

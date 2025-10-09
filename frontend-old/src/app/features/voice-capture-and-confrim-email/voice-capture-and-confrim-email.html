@@ -1,0 +1,40 @@
+<app-page-header title="Password Reset" subtitle="Step 1 of 3 · Voice Capture"></app-page-header>
+
+<section class="card stack voice-capture-container">
+  <!-- Assistant's text prompt -->
+  <div class="assistant-response">
+    <p>{{ assistantResponse }}</p>
+  </div>
+
+  <!-- Voice interaction button -->
+  <div class="button-container">
+    <button (click)="handleVoiceCommand()" [disabled]="isListening" class="mic-button" [class.listening]="isListening">
+      <span class="icon">🎤</span>
+      <span class="text">{{ isListening ? 'Listening...' : 'Push to Talk' }}</span>
+    </button>
+  </div>
+
+  <!-- Display the captured email once it's available -->
+  <div class="captured-email-section" *ngIf="email">
+    <label class="label" for="email">Captured Email</label>
+    <input
+      id="email"
+      [(ngModel)]="email"
+      type="email"
+      class="input"
+      placeholder="name@company.com"
+      readonly
+    />
+    <div class="help">Masked: {{ email | maskEmail }}</div>
+  </div>
+
+  <!-- Manual override buttons appear during the confirmation step -->
+  <div class="manual-override" *ngIf="step === 'confirm' && !isListening">
+    <button class="btn btn--primary" (click)="validate()">Yes, Looks Good</button>
+    <button class="btn" (click)="handleConfirmation('no')">No, Re-record</button>
+  </div>
+
+  <app-alert *ngIf="message" type="danger" class="mt-3">
+    {{ message }}
+  </app-alert>
+</section>

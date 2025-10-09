@@ -51,13 +51,6 @@ export class VoiceCaptureAndConfirm implements OnInit {
   }
 
   async handleVoiceCommand() {
-    // Dev text-only mode: skip STT path
-    if (this.isDev && this.devTextOnly) {
-      this.assistantResponse = 'Text-only mode: type your email and click "Looks good".';
-      this.isListening = false;
-      return;
-    }
-
     this.isListening = true;
     this.message = ''; // Clear previous messages
 
@@ -70,8 +63,11 @@ export class VoiceCaptureAndConfirm implements OnInit {
         transcript = await this.speech.startListening();
         this.handleEmailCapture(transcript);
       } else if (this.step === 'confirm') {
-        // No longer handling confirm here; confirm is a separate route/page.
-        this.isListening = false;
+        // First, tell the user you're listening for their confirmation.
+        await this.speakAndSetResponse("Listening for your confirmation...");
+        // Then, start capturing their speech.
+        transcript = await this.speech.startListening();
+        this.handleConfirmation(transcript);
       }
     } catch (err) {
       console.error(err);
@@ -79,17 +75,6 @@ export class VoiceCaptureAndConfirm implements OnInit {
     } finally {
       this.isListening = false;
     }
-  }
-
-  // Toggle mic: start if idle, stop if currently listening
-  toggleMic() {
-    if (this.isListening) {
-      this.speech.cancelListening();
-      this.isListening = false;
-      this.assistantResponse = 'Stopped listening. Press the button to try again.';
-      return;
-    }
-    this.handleVoiceCommand();
   }
 
   private handleEmailCapture(transcript: string) {
@@ -104,20 +89,25 @@ export class VoiceCaptureAndConfirm implements OnInit {
 
       // Ask the user to confirm the extracted email.
       const speakableEmail = this.email.replace(/@/g, ' at ').replace(/\./g, ' dot ');
-      const question = `I have your email as ${speakableEmail}.`;
+      const question = `I have your email as ${speakableEmail}. Is that correct?`;
       this.speakAndSetResponse(question);
-      // Navigate to confirm step
-      this.router.navigate(['/request/confirm'], { state: { email: this.email } });
     } else {
       // If no email pattern was found in the speech.
       this.speakAndSetResponse("I'm sorry, I didn't catch an email address. Please try again.");
     }
   }
 
-  // Dev-only button path → navigate to confirm page
-  goToConfirm() {
-    if (!this.email) return;
-    this.router.navigate(['/request/confirm'], { state: { email: this.email } });
+  // FIX: Removed 'private' to make it accessible from the template
+  async handleConfirmation(confirmation: string) {
+    if (confirmation.toLowerCase().includes('yes')) {
+      await this.speakAndSetResponse('Thank you. Validating now.');
+      this.validate(); // Proceed with validation
+    } else {
+      // If not "yes", reset to capture the email again.
+      this.email = '';
+      this.step = 'capture';
+      await this.speakAndSetResponse('My apologies. Please press the button and say your email address again.');
+    }
   }
 
   private async speakAndSetResponse(text: string) {

@@ -1,0 +1,10 @@
+<div class="voice-capture-container">
+<h2>Speak to reset your password</h2>
+<button (click)="startListening()" [disabled]="isListening" class="mic-button">
+n {{ isListening ? 'Listening...' : 'Start Listening' }}
+</button>
+<div class="output-section">
+<p><strong>Transcript:</strong> {{ transcript }}</p>
+<p><strong>Response:</strong> {{ response }}</p>
+</div>
+</div>

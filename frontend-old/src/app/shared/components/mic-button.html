@@ -1,0 +1,11 @@
+<button
+  type="button"
+  class="mic-btn"
+  [class.listening]="listening"
+  [disabled]="busy"
+  (click)="onClick()"
+>
+  <span class="dot" aria-hidden="true"></span>
+  <span aria-hidden="true">{{ listening ? 'nn' : 'n' }}</span>
+  <span>{{ listening ? 'Stop listening' : 'Start listening' }}</span>
+</button>

@@ -1,0 +1,72 @@
+<app-page-header title="Status" subtitle="Step 3 of 3 · Supervisor approval">
+  <a class="btn" routerLink="/request/confirm" [state]="{ email: userEmail }">Back</a>
+</app-page-header>
+
+<section class="card stack">
+  <div class="stepper">
+    <div class="step"><span class="icon">1</span> Capture Email</div>
+    <div class="step"><span class="icon">2</span> Confirm</div>
+    <div class="step step--active"><span class="icon">3</span> Supervisor</div>
+  </div>
+
+  <h2 class="mt-4">Supervisor approval</h2>
+  <p class="help">We’ll send an approval request to your supervisor.</p>
+
+  <div class="form-field mt-3">
+    <label class="label" for="sup">Supervisor email</label>
+    <input
+      id="sup"
+      [(ngModel)]="supervisorEmail"
+      type="email"
+      class="input"
+      placeholder="supervisor@company.com"
+    />
+    <div class="help">For: <strong>{{ userEmail }}</strong></div>
+  </div>
+
+  <div class="row mt-4">
+    <button class="btn btn--primary" (click)="submit()">Create Ticket</button>
+  </div>
+
+  <app-alert *ngIf="message" type="danger" class="mt-3">
+    {{ message }}
+  </app-alert>
+
+  <ng-container *ngIf="ticketId">
+    <div class="card mt-6">
+      <h3>
+        Request timeline <span class="badge">Ticket {{ ticketId }}</span>
+      </h3>
+      <div class="stack mt-3" style="--gap:12px">
+        <div class="row" style="align-items:center; gap:12px">
+          <span class="dot" style="background:var(--ok)"></span>
+          <div>
+            <strong>Ticket created</strong>
+            <div class="help">We've registered your request.</div>
+          </div>
+        </div>
+        <div class="row" style="align-items:center; gap:12px">
+          <span class="dot" style="background:var(--warn)"></span>
+          <div>
+            <strong>Waiting for supervisor approval</strong>
+            <div class="help">
+              We notified your supervisor at <em>{{ supervisorEmail }}</em>.
+            </div>
+          </div>
+        </div>
+        <div class="row" style="align-items:center; gap:12px">
+          <span class="dot" style="background:var(--brand-700)"></span>
+          <div>
+            <strong>Password reset</strong>
+            <div class="help">
+              On approval, a new password is sent to your secondary email.
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="row mt-4">
+        <a class="btn" routerLink="/status/success">Simulate success</a>
+      </div>
+    </div>
+  </ng-container>
+</section>
