@@ -73,11 +73,32 @@ public sealed class AzureCommunicationEmailService : IEmailService
         CancellationToken ct)
     {
         var client = _httpFactory.CreateClient();
-        
-        if (!endpoint.EndsWith("/")) endpoint += "/";
-        var url = $"{endpoint}emails:send?api-version=2023-03-31";
 
-        client.DefaultRequestHeaders.Add("Ocp-Apim-Subscription-Key", apiKey);
+        // Normalize settings: support either raw endpoint+apiKey or ACS connection string
+        NormalizeAcsSettings(endpoint, apiKey, out var baseEndpoint, out var accessKey);
+
+        if (string.IsNullOrWhiteSpace(baseEndpoint) || string.IsNullOrWhiteSpace(accessKey))
+        {
+            _log.LogError("ACS email configuration invalid (endpoint or key missing) for {RequestId}", requestId);
+            return false;
+        }
+
+        // Ensure base endpoint is a valid absolute URI and ends with '/'
+        if (!baseEndpoint!.EndsWith("/")) baseEndpoint += "/";
+        if (!Uri.TryCreate(baseEndpoint, UriKind.Absolute, out var baseUri))
+        {
+            _log.LogError("ACS endpoint is not a valid absolute URI: {Endpoint}", baseEndpoint);
+            return false;
+        }
+
+        // Use BaseAddress + relative path to avoid invalid absolute URI errors
+        client.BaseAddress = baseUri;
+        var relativePath = "emails:send?api-version=2023-03-31";
+
+        // Correct header for ACS Email REST API is 'api-key'
+        client.DefaultRequestHeaders.Remove("Ocp-Apim-Subscription-Key");
+        client.DefaultRequestHeaders.Remove("api-key");
+        client.DefaultRequestHeaders.Add("api-key", accessKey);
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
         var expiryMinutes = Math.Round((expiresAtUtc - DateTime.UtcNow).TotalMinutes, 0);
@@ -105,7 +126,7 @@ public sealed class AzureCommunicationEmailService : IEmailService
 
         try
         {
-            var req = new HttpRequestMessage(HttpMethod.Post, url)
+            var req = new HttpRequestMessage(HttpMethod.Post, relativePath)
             {
                 Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
             };
@@ -131,6 +152,45 @@ public sealed class AzureCommunicationEmailService : IEmailService
         {
             _log.LogError(ex, "Email send failed for {RequestId}", requestId);
             return false;
+        }
+    }
+
+    private static void NormalizeAcsSettings(
+        string endpointOrConnectionString,
+        string apiKeyOrMaybeEmpty,
+        out string? endpoint,
+        out string? key)
+    {
+        endpoint = null;
+        key = null;
+
+        var rawEndpoint = endpointOrConnectionString?.Trim();
+        var rawKey = apiKeyOrMaybeEmpty?.Trim();
+
+        // If the endpoint contains 'endpoint=' it's likely a connection string
+        if (!string.IsNullOrEmpty(rawEndpoint) && rawEndpoint.IndexOf("endpoint=", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            // Parse ACS connection string: endpoint=...;accesskey=...
+            var parts = rawEndpoint.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            foreach (var part in parts)
+            {
+                var kv = part.Split('=', 2, StringSplitOptions.TrimEntries);
+                if (kv.Length != 2) continue;
+                var k = kv[0];
+                var v = kv[1];
+                if (k.Equals("endpoint", StringComparison.OrdinalIgnoreCase)) endpoint = v;
+                if (k.Equals("accesskey", StringComparison.OrdinalIgnoreCase) || k.Equals("accessKey", StringComparison.OrdinalIgnoreCase)) key = v;
+            }
+        }
+        else
+        {
+            endpoint = rawEndpoint;
+        }
+
+        // Prefer explicit api key parameter if provided
+        if (!string.IsNullOrEmpty(rawKey))
+        {
+            key = rawKey;
         }
     }
 
