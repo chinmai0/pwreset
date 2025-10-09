@@ -43,7 +43,9 @@ Below is a complete, **portable spec** of what we built: infrastructure, config,
     
     1. `Users` — **partition key**: `/Email`
         
-    2. `PasswordResetRequests` — **partition key**: `/UserEmail`
+    2. `PendingRequests` — **partition key**: `/UserEmail` (temporary storage before ticket number assigned)
+        
+    3. `PasswordResetRequests1` — **partition key**: `/ServiceNowTicketNumber` (final storage after ticket created)
         
 - **Seed example (Users)**
     
@@ -71,7 +73,9 @@ Add these in **Function App → Configuration → Application settings**:
     
 - `COSMOS_USERS_CONTAINER` = `Users`
     
-- `COSMOS_RESETS_CONTAINER` = `PasswordResetRequests`
+- `COSMOS_RESETS_PENDING_CONTAINER` = `PendingRequests`
+    
+- `COSMOS_RESETS_CONTAINER` = `PasswordResetRequests1`
     
 - `TOKEN_TTL_MINUTES` = `30`
     
@@ -415,7 +419,7 @@ local.settings.json           (local only, not committed)
     
 - **Email**: wire **ACS Email** or **SendGrid** for supervisor token delivery (remove dev token logging).
     
-- **TTL**: enable TTL on `PasswordResetRequests` to auto-expire stale docs.
+- **TTL**: enable TTL on `PasswordResetRequests1` to auto-expire stale docs.
     
 - **OpenAPI**: add swagger doc + UI.
     

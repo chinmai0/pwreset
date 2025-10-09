@@ -21,7 +21,8 @@ A secure Azure Functions-based password reset system with ServiceNow integration
        "COSMOS_CONNECTION_STRING": "your_cosmos_connection_string",
        "COSMOS_DB": "PasswordResetDB",
        "COSMOS_USERS_CONTAINER": "Users",
-       "COSMOS_RESETS_CONTAINER": "PasswordResetRequests",
+       "COSMOS_RESETS_PENDING_CONTAINER": "PendingRequests",
+       "COSMOS_RESETS_CONTAINER": "PasswordResetRequests1",
        "TOKEN_TTL_MINUTES": "30",
        "PASSWORD_TTL_MINUTES": "10",
        "PASSWORD_ENCRYPTION_KEY": "your_base64_encryption_key",
@@ -125,7 +126,7 @@ If you encounter 409 Conflict errors:
 
 1. Delete existing reset request from Cosmos DB:
    - Azure Portal → Cosmos DB → Data Explorer
-   - Navigate to PasswordResetRequests container
+   - Navigate to PasswordResetRequests1 container
    - Delete document for your test user
 
 2. Or run:

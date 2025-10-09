@@ -7,6 +7,7 @@ public sealed class CosmosFactory : ICosmosFactory, IAsyncDisposable
 {
     private readonly CosmosClient _client;
     public Container Users { get; }
+    public Container PendingResets { get; }
     public Container Resets { get; }
 
     public CosmosFactory(IConfiguration cfg)
@@ -17,6 +18,8 @@ public sealed class CosmosFactory : ICosmosFactory, IAsyncDisposable
                      ?? throw new InvalidOperationException("COSMOS_DB missing");
         var users = cfg["COSMOS_USERS_CONTAINER"] 
                     ?? throw new InvalidOperationException("COSMOS_USERS_CONTAINER missing");
+        var pendingResets = cfg["COSMOS_RESETS_PENDING_CONTAINER"] 
+                            ?? throw new InvalidOperationException("COSMOS_RESETS_PENDING_CONTAINER missing");
         var resets = cfg["COSMOS_RESETS_CONTAINER"] 
                      ?? throw new InvalidOperationException("COSMOS_RESETS_CONTAINER missing");
 
@@ -26,8 +29,9 @@ public sealed class CosmosFactory : ICosmosFactory, IAsyncDisposable
         });
 
         var db = _client.GetDatabase(dbName);
-        Users  = db.GetContainer(users);
-        Resets = db.GetContainer(resets);
+        Users         = db.GetContainer(users);
+        PendingResets = db.GetContainer(pendingResets);
+        Resets        = db.GetContainer(resets);
     }
 
     public async ValueTask DisposeAsync()

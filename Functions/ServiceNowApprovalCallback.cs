@@ -48,9 +48,19 @@ public sealed class ServiceNowApprovalCallback
             return await BadRequest(req, "approved must be true");
 
         var id = body.requestId!.Trim();
+        
+        // Try to find in main container first (cross-partition query)
         var doc = await _resets.GetByIdAsync(id, ctx.CancellationToken);
+        
+        // If not found in main, the request might still be in pending container
+        // (This can happen if ticket number wasn't captured during creation)
+        // Since we need to search pending by partition key, we need the user email
+        // For now, we'll rely on the cross-partition query finding it in main container
+        // after it's been moved. If it's truly in pending, this approval should fail
+        // until the document is moved to main with the ticket number.
+        
         if (doc is null)
-            return await NotFound(req, $"Request '{id}' not found");
+            return await NotFound(req, $"Request '{id}' not found in main container");
 
         if (doc.Status != ResetState.PendingApproval)
             return await Conflict(req, $"Request is {doc.Status}, cannot approve");

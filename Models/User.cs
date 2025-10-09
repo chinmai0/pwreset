@@ -13,6 +13,9 @@ public sealed class User
     [JsonPropertyName("Email")]
     public string Email { get; set; } = default!;             // PK = /Email
 
+    [JsonPropertyName("EmployeeId")]
+    public string? EmployeeId { get; set; }
+
     [JsonPropertyName("SupervisorEmail")]
     public string SupervisorEmail { get; set; } = default!;
 

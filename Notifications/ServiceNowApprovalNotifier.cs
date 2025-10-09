@@ -22,7 +22,7 @@ public sealed class ServiceNowApprovalNotifier : IApprovalNotifier
         _log = log;
     }
 
-    public async Task<bool> NotifySupervisorAsync(
+    public async Task<(bool Success, string? TicketNumber)> NotifySupervisorAsync(
         string requestId,
         string userEmail,
         string supervisorEmail,
@@ -37,7 +37,7 @@ public sealed class ServiceNowApprovalNotifier : IApprovalNotifier
         if (string.IsNullOrWhiteSpace(baseUrl))
         {
             _log.LogWarning("ServiceNow base URL missing; skipping supervisor notification for {RequestId}", requestId);
-            return false;
+            return (false, null);
         }
 
         var client = _httpFactory.CreateClient();
@@ -47,7 +47,7 @@ public sealed class ServiceNowApprovalNotifier : IApprovalNotifier
         if (authHeader is null)
         {
             _log.LogWarning("ServiceNow credentials missing; skipping supervisor notification for {RequestId}", requestId);
-            return false;
+            return (false, null);
         }
 
         client.DefaultRequestHeaders.Authorization = authHeader;
@@ -91,23 +91,45 @@ public sealed class ServiceNowApprovalNotifier : IApprovalNotifier
                 var body = await resp.Content.ReadAsStringAsync(timeoutCts.Token);
                 _log.LogError("ServiceNow incident create failed for {RequestId}. Status {Status}. Body: {Body}",
                     requestId, (int)resp.StatusCode, body);
-                return false;
+                return (false, null);
             }
             else
             {
-                _log.LogInformation("ServiceNow incident created successfully for {RequestId}", requestId);
-                return true;
+                var body = await resp.Content.ReadAsStringAsync(timeoutCts.Token);
+                string? ticketNumber = null;
+
+                // Parse the response to extract ticket number
+                try
+                {
+                    var jsonDoc = JsonSerializer.Deserialize<JsonElement>(body);
+                    if (jsonDoc.TryGetProperty("result", out var result))
+                    {
+                        // Try common ServiceNow ticket number fields
+                        if (result.TryGetProperty("number", out var numberField))
+                            ticketNumber = numberField.GetString();
+                        else if (result.TryGetProperty("sys_id", out var sysIdField))
+                            ticketNumber = sysIdField.GetString();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _log.LogWarning(ex, "Failed to parse ticket number from ServiceNow response for {RequestId}", requestId);
+                }
+
+                _log.LogInformation("ServiceNow incident created successfully for {RequestId}. Ticket: {TicketNumber}", 
+                    requestId, ticketNumber ?? "unknown");
+                return (true, ticketNumber);
             }
         }
         catch (OperationCanceledException)
         {
             _log.LogError("ServiceNow notification timed out for {RequestId}", requestId);
-            return false;
+            return (false, null);
         }
         catch (Exception ex)
         {
             _log.LogError(ex, "ServiceNow notification failed for {RequestId}", requestId);
-            return false;
+            return (false, null);
         }
     }
 

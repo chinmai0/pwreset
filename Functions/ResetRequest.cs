@@ -100,8 +100,8 @@ public sealed class ResetRequest
         if (idem is not null && idem.Length > 100)
             return await BadRequest(req, "Idempotency-Key too long");
 
-        // TWO-STEP MODE: Check if user has an existing request
-        var latest = await _resets.GetLatestForUserAsync(email, ctx.CancellationToken);
+        // TWO-STEP MODE: Check if user has an existing pending request
+        var latest = await _resets.GetLatestPendingForUserAsync(email, ctx.CancellationToken);
         if (latest is not null)
         {
             // If bypass is enabled and request is pending, auto-approve it now
@@ -111,7 +111,7 @@ public sealed class ResetRequest
                 latest.Status = ResetState.Approved;
                 latest.Approval.ApprovedAtUtc = now0;
                 latest.Audit.Add(new AuditEntry { TsUtc = now0, Who = "system", What = "auto_approved_bypass" });
-                await _resets.ReplaceAsync(latest, ctx.CancellationToken);
+                await _resets.ReplacePendingAsync(latest, ctx.CancellationToken);
                 _log.LogInformation("Request auto-approved via BYPASS_SUPERVISOR_APPROVAL for {RequestId}", latest.Id);
                 
                 // Now fall through to the Approved logic below to issue password
@@ -141,12 +141,14 @@ public sealed class ResetRequest
                 var generatedPassword2 = _passwordGen.GeneratePassword(16);
                 var encryptedPassword2 = _encryptor.Encrypt(generatedPassword2);
                 latest.GeneratedPasswordHash = encryptedPassword2;
+                latest.PasswordGeneratedAtUtc = now2;
+                latest.PasswordExpiresAtUtc = now2.AddDays(int.TryParse(_cfg["PASSWORD_EXPIRY_DAYS"], out var days) ? days : 90);
                 latest.PasswordRetrievedAtUtc = null;
                 latest.PasswordRetrievedFromIp = null;
                 latest.PasswordRetrievalExpiresAtUtc = now2.AddMinutes(_passwordTtlMinutes);
                 latest.Audit.Add(new AuditEntry { TsUtc = now2, Who = "system", What = "password_issued_post_approval" });
 
-                await _resets.ReplaceAsync(latest, ctx.CancellationToken);
+                await _resets.ReplacePendingAsync(latest, ctx.CancellationToken);
 
                 // Send retrieval link directly via email to user's secondary email
                 var baseUrl2 = _cfg["FUNCTION_APP_BASE_URL"] ?? $"http://localhost:{_cfg["FUNCTIONS_HTTPWORKER_PORT"] ?? "7071"}";
@@ -210,6 +212,7 @@ public sealed class ResetRequest
         {
             Id = id,
             UserEmail = user.Email,
+            EmployeeId = user.EmployeeId,
             RequestedBy = user.Email,
             RequestedAtUtc = now,
             Status = ResetState.PendingApproval,
@@ -226,7 +229,8 @@ public sealed class ResetRequest
             PasswordRetrievalExpiresAtUtc = null,
         };
 
-        await _resets.CreateAsync(doc, ctx.CancellationToken);
+        // Create in pending container first (no ticket number yet)
+        await _resets.CreatePendingAsync(doc, ctx.CancellationToken);
 
         // Notify supervisor via ServiceNow (without retrieval link on initial ticket)
         var baseUrl = _cfg["FUNCTION_APP_BASE_URL"] ?? $"http://localhost:{_cfg["FUNCTIONS_HTTPWORKER_PORT"] ?? "7071"}";
@@ -235,7 +239,7 @@ public sealed class ResetRequest
 
         try
         {
-            await _notifier.NotifySupervisorAsync(
+            var (success, ticketNumber) = await _notifier.NotifySupervisorAsync(
                 requestId: id,
                 userEmail: user.Email,
                 supervisorEmail: user.SupervisorEmail,
@@ -246,7 +250,18 @@ public sealed class ResetRequest
                 includePasswordRetrievalLink: false, // No link on initial ticket
                 ct: ctx.CancellationToken);
             
-            _log.LogInformation("ServiceNow ticket created for {RequestId}, awaiting approval", id);
+            if (success && !string.IsNullOrWhiteSpace(ticketNumber))
+            {
+                // Update the document with the ServiceNow ticket number and move to main container
+                doc.ServiceNowTicketNumber = ticketNumber;
+                await _resets.MoveToMainContainerAsync(doc, ctx.CancellationToken);
+                _log.LogInformation("ServiceNow ticket {TicketNumber} created for {RequestId}, moved to main container, awaiting approval", ticketNumber, id);
+            }
+            else
+            {
+                // Keep in pending container if no ticket number
+                _log.LogInformation("ServiceNow ticket created for {RequestId}, awaiting approval (ticket number not captured, remaining in pending)", id);
+            }
         }
         catch (Exception ex)
         {

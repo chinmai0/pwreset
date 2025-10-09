@@ -431,7 +431,8 @@ Add to `local.settings.json`:
     "COSMOS_CONNECTION_STRING": "...",
     "COSMOS_DB": "PasswordResetDB",
     "COSMOS_USERS_CONTAINER": "Users",
-    "COSMOS_RESETS_CONTAINER": "PasswordResetRequests",
+    "COSMOS_RESETS_PENDING_CONTAINER": "PendingRequests",
+    "COSMOS_RESETS_CONTAINER": "PasswordResetRequests1",
     
     "TOKEN_TTL_MINUTES": "30",
     "PASSWORD_TTL_MINUTES": "10",

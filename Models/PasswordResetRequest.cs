@@ -43,15 +43,22 @@ public sealed class PasswordResetRequest
     [JsonPropertyName("id")]
     public string Id { get; set; } = default!;  // a GUID string
 
-    // Partition key = /UserEmail
+    // Partition key = /ServiceNowTicketNumber (for PasswordResetRequests1 container)
+    // For PendingRequests container (before ticket created), partition key = /UserEmail
     [JsonPropertyName("UserEmail")]
     public string UserEmail { get; set; } = default!;
+
+    [JsonPropertyName("EmployeeId")]
+    public string? EmployeeId { get; set; }
 
     [JsonPropertyName("RequestedBy")]
     public string RequestedBy { get; set; } = default!;  // usually same as UserEmail
 
     [JsonPropertyName("RequestedAtUtc")]
     public DateTime RequestedAtUtc { get; set; }
+
+    [JsonPropertyName("ServiceNowTicketNumber")]
+    public string? ServiceNowTicketNumber { get; set; }
 
     [JsonPropertyName("Status")]
     [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter))]
@@ -81,6 +88,12 @@ public sealed class PasswordResetRequest
     // One-time password delivery (Option B: one-time retrieval link)
     [JsonPropertyName("GeneratedPasswordHash")]
     public string? GeneratedPasswordHash { get; set; }  // Encrypted password for one-time retrieval
+
+    [JsonPropertyName("PasswordGeneratedAtUtc")]
+    public DateTime? PasswordGeneratedAtUtc { get; set; }  // When the password was generated
+
+    [JsonPropertyName("PasswordExpiresAtUtc")]
+    public DateTime? PasswordExpiresAtUtc { get; set; }  // When the password expires (for the actual AD/system password)
 
     [JsonPropertyName("PasswordRetrievalExpiresAtUtc")]
     public DateTime? PasswordRetrievalExpiresAtUtc { get; set; }  // Short TTL for password retrieval

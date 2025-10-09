@@ -5,8 +5,8 @@ public interface IApprovalNotifier
     /// <summary>
     /// Notifies supervisor of password reset request.
     /// </summary>
-    /// <returns>True if notification was sent successfully, false otherwise.</returns>
-    Task<bool> NotifySupervisorAsync(
+    /// <returns>Tuple with success status and optional ServiceNow ticket number.</returns>
+    Task<(bool Success, string? TicketNumber)> NotifySupervisorAsync(
         string requestId,
         string userEmail,
         string supervisorEmail,

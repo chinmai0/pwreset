@@ -13,7 +13,7 @@ Write-Host ""
 Write-Host "1. Open Azure Portal: https://portal.azure.com" -ForegroundColor White
 Write-Host "2. Navigate to your Cosmos DB account: passwordreset-cosmos" -ForegroundColor White
 Write-Host "3. Go to Data Explorer" -ForegroundColor White
-Write-Host "4. Expand: PasswordResetDB > PasswordResetRequests > Items" -ForegroundColor White
+Write-Host "4. Expand: PasswordResetDB > PasswordResetRequests1 > Items" -ForegroundColor White
 Write-Host "5. Find the document with userEmail = '$UserEmail'" -ForegroundColor White
 Write-Host "6. Click on it and press Delete" -ForegroundColor White
 Write-Host ""

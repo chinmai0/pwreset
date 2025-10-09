@@ -56,7 +56,7 @@ If you encounter **409 Conflict** errors, it means there's an existing reset req
 1. Open [Azure Portal](https://portal.azure.com)
 2. Navigate to your Cosmos DB: **passwordreset-cosmos**
 3. Go to **Data Explorer**
-4. Expand: **PasswordResetDB > PasswordResetRequests > Items**
+4. Expand: **PasswordResetDB > PasswordResetRequests1 > Items**
 5. Find document with `userEmail = "john.smith@company.com"`
 6. Delete it
 
