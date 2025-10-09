@@ -17,6 +17,7 @@ public interface IResetsStore
     Task<PasswordResetRequest> ReplaceAsync(PasswordResetRequest doc, CancellationToken ct = default);
     Task<PasswordResetRequest?> GetByIdAsync(string id, CancellationToken ct = default);
     Task<PasswordResetRequest?> GetByTicketNumberAsync(string ticketNumber, CancellationToken ct = default);
+    Task<PasswordResetRequest?> GetLatestForUserInMainAsync(string userEmail, CancellationToken ct = default);
 
     // Migration from pending to main
     Task<PasswordResetRequest> MoveToMainContainerAsync(PasswordResetRequest doc, CancellationToken ct = default);

@@ -118,6 +118,23 @@ public sealed class ResetsStore : IResetsStore
         return null;
     }
 
+    public async Task<PasswordResetRequest?> GetLatestForUserInMainAsync(string userEmail, CancellationToken ct = default)
+    {
+        // Cross-partition query: look for latest document for a given UserEmail
+        // Note: This is more expensive than partitioned queries; use sparingly.
+        var q = new QueryDefinition(
+            "SELECT TOP 1 * FROM c WHERE c.UserEmail = @email ORDER BY c.RequestedAtUtc DESC")
+            .WithParameter("@email", userEmail);
+
+        using var it = _resets.GetItemQueryIterator<PasswordResetRequest>(q, requestOptions: new QueryRequestOptions { MaxItemCount = 1 });
+        if (it.HasMoreResults)
+        {
+            var page = await it.ReadNextAsync(ct);
+            return page.Resource.FirstOrDefault();
+        }
+        return null;
+    }
+
     public async Task<PasswordResetRequest> ReplaceAsync(PasswordResetRequest doc, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(doc.ServiceNowTicketNumber))

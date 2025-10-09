@@ -100,8 +100,15 @@ public sealed class ResetRequest
         if (idem is not null && idem.Length > 100)
             return await BadRequest(req, "Idempotency-Key too long");
 
-        // TWO-STEP MODE: Check if user has an existing pending request
+        // TWO-STEP MODE: Check if user has an existing request
+        // 1) Prefer pending container (fast, partitioned)
         var latest = await _resets.GetLatestPendingForUserAsync(email, ctx.CancellationToken);
+        
+        // 2) If not in pending, check main container (cross-partition)
+        if (latest is null)
+        {
+            latest = await _resets.GetLatestForUserInMainAsync(email, ctx.CancellationToken);
+        }
         if (latest is not null)
         {
             // If bypass is enabled and request is pending, auto-approve it now
@@ -111,7 +118,29 @@ public sealed class ResetRequest
                 latest.Status = ResetState.Approved;
                 latest.Approval.ApprovedAtUtc = now0;
                 latest.Audit.Add(new AuditEntry { TsUtc = now0, Who = "system", What = "auto_approved_bypass" });
-                await _resets.ReplacePendingAsync(latest, ctx.CancellationToken);
+                
+                // Persist depending on container; handle 404 if doc moved between read and write
+                try
+                {
+                    if (string.IsNullOrWhiteSpace(latest.ServiceNowTicketNumber))
+                        await _resets.ReplacePendingAsync(latest, ctx.CancellationToken);
+                    else
+                        await _resets.ReplaceAsync(latest, ctx.CancellationToken);
+                }
+                catch (Microsoft.Azure.Cosmos.CosmosException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+                {
+                    // Doc moved to main container; fetch and update there
+                    var refreshed = await _resets.GetByIdAsync(latest.Id, ctx.CancellationToken);
+                    if (refreshed is not null)
+                    {
+                        refreshed.Status = latest.Status;
+                        refreshed.Approval.ApprovedAtUtc = latest.Approval.ApprovedAtUtc;
+                        refreshed.Audit.Add(new AuditEntry { TsUtc = now0, Who = "system", What = "auto_approved_bypass" });
+                        await _resets.ReplaceAsync(refreshed, ctx.CancellationToken);
+                        latest = refreshed;
+                    }
+                }
+                
                 _log.LogInformation("Request auto-approved via BYPASS_SUPERVISOR_APPROVAL for {RequestId}", latest.Id);
                 
                 // Now fall through to the Approved logic below to issue password
@@ -148,7 +177,43 @@ public sealed class ResetRequest
                 latest.PasswordRetrievalExpiresAtUtc = now2.AddMinutes(_passwordTtlMinutes);
                 latest.Audit.Add(new AuditEntry { TsUtc = now2, Who = "system", What = "password_issued_post_approval" });
 
-                await _resets.ReplacePendingAsync(latest, ctx.CancellationToken);
+                // Persist change depending on container, with fallback if the doc moved containers
+                try
+                {
+                    if (string.IsNullOrWhiteSpace(latest.ServiceNowTicketNumber))
+                    {
+                        await _resets.ReplacePendingAsync(latest, ctx.CancellationToken);
+                    }
+                    else
+                    {
+                        await _resets.ReplaceAsync(latest, ctx.CancellationToken);
+                    }
+                }
+                catch (Microsoft.Azure.Cosmos.CosmosException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+                {
+                    // The document likely moved from PendingRequests to PasswordResetRequests1 between read and write.
+                    // Try to locate it in the main container and update there.
+                    var refreshed = await _resets.GetByIdAsync(latest.Id, ctx.CancellationToken);
+                    if (refreshed is null)
+                        throw; // give up; let the function return failure
+
+                    // Copy the fields we just set on 'latest' onto 'refreshed' then persist in main
+                    refreshed.GeneratedPasswordHash = latest.GeneratedPasswordHash;
+                    refreshed.PasswordGeneratedAtUtc = latest.PasswordGeneratedAtUtc;
+                    refreshed.PasswordExpiresAtUtc = latest.PasswordExpiresAtUtc;
+                    refreshed.PasswordRetrievedAtUtc = latest.PasswordRetrievedAtUtc;
+                    refreshed.PasswordRetrievedFromIp = latest.PasswordRetrievedFromIp;
+                    refreshed.PasswordRetrievalExpiresAtUtc = latest.PasswordRetrievalExpiresAtUtc;
+                    // Merge audit entries (append the last one we just added if needed)
+                    if (latest.Audit?.Count > 0)
+                    {
+                        refreshed.Audit ??= new();
+                        var newEntry = latest.Audit[^1];
+                        refreshed.Audit.Add(new AuditEntry { TsUtc = newEntry.TsUtc, Who = newEntry.Who, What = newEntry.What });
+                    }
+                    await _resets.ReplaceAsync(refreshed, ctx.CancellationToken);
+                    latest = refreshed; // continue using refreshed instance
+                }
 
                 // Send retrieval link directly via email to user's secondary email
                 var baseUrl2 = _cfg["FUNCTION_APP_BASE_URL"] ?? $"http://localhost:{_cfg["FUNCTIONS_HTTPWORKER_PORT"] ?? "7071"}";
