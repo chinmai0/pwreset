@@ -48,6 +48,7 @@ import { SpeechToken } from '../models/speech.model';
 export class SpeechService {
   private speechConfig: SpeechSDK.SpeechConfig | null = null;
   private synthesizer: SpeechSDK.SpeechSynthesizer | null = null;
+  private activeRecognizer: SpeechSDK.SpeechRecognizer | null = null;
 
   private async initSpeechConfig() {
     // Only fetch the token and create the config if it doesn't already exist.
@@ -75,6 +76,7 @@ export class SpeechService {
     await this.initSpeechConfig();
     const audioConfig = SpeechSDK.AudioConfig.fromDefaultMicrophoneInput();
     const recognizer = new SpeechSDK.SpeechRecognizer(this.speechConfig!, audioConfig);
+    this.activeRecognizer = recognizer;
 
     // Verbose diagnostics to help troubleshoot "listening but nothing happens"
     // These handlers are no-ops in production but very helpful during dev.
@@ -109,6 +111,7 @@ export class SpeechService {
           reject(msg);
         } finally {
           recognizer.close();
+          if (this.activeRecognizer === recognizer) this.activeRecognizer = null;
         }
       }, error => {
         try {
@@ -116,9 +119,21 @@ export class SpeechService {
           reject(error);
         } finally {
           recognizer.close();
+          if (this.activeRecognizer === recognizer) this.activeRecognizer = null;
         }
       });
     });
+  }
+
+  cancelListening(): void {
+    try {
+      if (this.activeRecognizer) {
+        // Stop any in-flight recognizeOnce operation.
+        this.activeRecognizer.close();
+      }
+    } finally {
+      this.activeRecognizer = null;
+    }
   }
 
   // --- THIS IS THE CORRECTED METHOD ---

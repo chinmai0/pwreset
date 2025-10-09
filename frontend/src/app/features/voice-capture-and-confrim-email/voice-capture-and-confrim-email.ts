@@ -81,6 +81,17 @@ export class VoiceCaptureAndConfirm implements OnInit {
     }
   }
 
+  // Toggle mic: start if idle, stop if currently listening
+  toggleMic() {
+    if (this.isListening) {
+      this.speech.cancelListening();
+      this.isListening = false;
+      this.assistantResponse = 'Stopped listening. Press the button to try again.';
+      return;
+    }
+    this.handleVoiceCommand();
+  }
+
   private handleEmailCapture(transcript: string) {
     // Regex to find an email address within a larger string of text.
     const emailRegex = /\b[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+\b/;
