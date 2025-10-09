@@ -1,0 +1,274 @@
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+
+namespace VoiceReset.Functions.Notifications;
+
+public sealed class AzureCommunicationEmailService : IEmailService
+{
+    private readonly IHttpClientFactory _httpFactory;
+    private readonly IConfiguration _cfg;
+    private readonly ILogger<AzureCommunicationEmailService> _log;
+
+    public AzureCommunicationEmailService(
+        IHttpClientFactory httpFactory,
+        IConfiguration cfg,
+        ILogger<AzureCommunicationEmailService> log)
+    {
+        _httpFactory = httpFactory;
+        _cfg = cfg;
+        _log = log;
+    }
+
+    public async Task<bool> SendPasswordRetrievalLinkAsync(
+        string requestId,
+        string userEmail,
+        string secondaryEmail,
+        string passwordRetrievalUrl,
+        DateTime expiresAtUtc,
+        CancellationToken ct = default)
+    {
+        // Check if email service is configured
+        var emailEndpoint = _cfg["AZURE_COMMUNICATION_EMAIL_ENDPOINT"]?.Trim();
+        var emailApiKey = _cfg["AZURE_COMMUNICATION_EMAIL_API_KEY"]?.Trim();
+        var fromAddress = _cfg["AZURE_COMMUNICATION_EMAIL_FROM"]?.Trim();
+
+        // Fallback: Check for SendGrid configuration
+        var sendGridApiKey = _cfg["SENDGRID_API_KEY"]?.Trim();
+        var sendGridFromEmail = _cfg["SENDGRID_FROM_EMAIL"]?.Trim();
+
+        // If Azure Communication Services is configured, use it
+        if (!string.IsNullOrWhiteSpace(emailEndpoint) && !string.IsNullOrWhiteSpace(emailApiKey) && !string.IsNullOrWhiteSpace(fromAddress))
+        {
+            return await SendViaAzureCommunicationServicesAsync(requestId, userEmail, secondaryEmail, passwordRetrievalUrl, expiresAtUtc, emailEndpoint, emailApiKey, fromAddress, ct);
+        }
+        // Otherwise, use SendGrid if configured
+        else if (!string.IsNullOrWhiteSpace(sendGridApiKey) && !string.IsNullOrWhiteSpace(sendGridFromEmail))
+        {
+            return await SendViaSendGridAsync(requestId, userEmail, secondaryEmail, passwordRetrievalUrl, expiresAtUtc, sendGridApiKey, sendGridFromEmail, ct);
+        }
+        else
+        {
+            _log.LogWarning("No email service configured. Set either Azure Communication Services (AZURE_COMMUNICATION_EMAIL_*) or SendGrid (SENDGRID_*) config. Falling back to logging only for {RequestId}", requestId);
+            
+            // In development/testing, just log the link
+            _log.LogWarning("Password retrieval link for {UserEmail} (secondary: {SecondaryEmail}): {Url} (expires at {ExpiresAt})", 
+                userEmail, secondaryEmail, passwordRetrievalUrl, expiresAtUtc);
+            
+            return true; // Return true so the flow continues in dev
+        }
+    }
+
+    private async Task<bool> SendViaAzureCommunicationServicesAsync(
+        string requestId,
+        string userEmail,
+        string secondaryEmail,
+        string passwordRetrievalUrl,
+        DateTime expiresAtUtc,
+        string endpoint,
+        string apiKey,
+        string fromAddress,
+        CancellationToken ct)
+    {
+        var client = _httpFactory.CreateClient();
+        
+        if (!endpoint.EndsWith("/")) endpoint += "/";
+        var url = $"{endpoint}emails:send?api-version=2023-03-31";
+
+        client.DefaultRequestHeaders.Add("Ocp-Apim-Subscription-Key", apiKey);
+        client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+        var expiryMinutes = Math.Round((expiresAtUtc - DateTime.UtcNow).TotalMinutes, 0);
+        
+        var payload = new
+        {
+            senderAddress = fromAddress,
+            recipients = new
+            {
+                to = new[]
+                {
+                    new { address = secondaryEmail }
+                }
+            },
+            content = new
+            {
+                subject = "Your Password Reset Link - Action Required",
+                plainText = BuildPlainTextEmail(userEmail, passwordRetrievalUrl, expiryMinutes),
+                html = BuildHtmlEmail(userEmail, passwordRetrievalUrl, expiryMinutes)
+            }
+        };
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
+
+        try
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+            };
+
+            using var resp = await client.SendAsync(req, timeoutCts.Token);
+            if (!resp.IsSuccessStatusCode)
+            {
+                var body = await resp.Content.ReadAsStringAsync(timeoutCts.Token);
+                _log.LogError("Azure Communication Email failed for {RequestId}. Status {Status}. Body: {Body}",
+                    requestId, (int)resp.StatusCode, body);
+                return false;
+            }
+            
+            _log.LogInformation("Password retrieval email sent successfully to {SecondaryEmail} for {RequestId}", secondaryEmail, requestId);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            _log.LogError("Email send timed out for {RequestId}", requestId);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Email send failed for {RequestId}", requestId);
+            return false;
+        }
+    }
+
+    private async Task<bool> SendViaSendGridAsync(
+        string requestId,
+        string userEmail,
+        string secondaryEmail,
+        string passwordRetrievalUrl,
+        DateTime expiresAtUtc,
+        string apiKey,
+        string fromEmail,
+        CancellationToken ct)
+    {
+        var client = _httpFactory.CreateClient();
+        
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+        var expiryMinutes = Math.Round((expiresAtUtc - DateTime.UtcNow).TotalMinutes, 0);
+        
+        var payload = new
+        {
+            personalizations = new[]
+            {
+                new
+                {
+                    to = new[] { new { email = secondaryEmail } }
+                }
+            },
+            from = new { email = fromEmail, name = "Password Reset System" },
+            subject = "Your Password Reset Link - Action Required",
+            content = new[]
+            {
+                new { type = "text/plain", value = BuildPlainTextEmail(userEmail, passwordRetrievalUrl, expiryMinutes) },
+                new { type = "text/html", value = BuildHtmlEmail(userEmail, passwordRetrievalUrl, expiryMinutes) }
+            }
+        };
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
+
+        try
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, "https://api.sendgrid.com/v3/mail/send")
+            {
+                Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+            };
+
+            using var resp = await client.SendAsync(req, timeoutCts.Token);
+            if (!resp.IsSuccessStatusCode)
+            {
+                var body = await resp.Content.ReadAsStringAsync(timeoutCts.Token);
+                _log.LogError("SendGrid email failed for {RequestId}. Status {Status}. Body: {Body}",
+                    requestId, (int)resp.StatusCode, body);
+                return false;
+            }
+            
+            _log.LogInformation("Password retrieval email sent via SendGrid to {SecondaryEmail} for {RequestId}", secondaryEmail, requestId);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            _log.LogError("SendGrid email send timed out for {RequestId}", requestId);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "SendGrid email send failed for {RequestId}", requestId);
+            return false;
+        }
+    }
+
+    private static string BuildPlainTextEmail(string userEmail, string passwordRetrievalUrl, double expiryMinutes)
+    {
+        return $@"Password Reset Request Approved
+
+Your password reset request for {userEmail} has been approved by your supervisor.
+
+Click the link below to retrieve your temporary password:
+
+{passwordRetrievalUrl}
+
+IMPORTANT:
+- This link expires in {expiryMinutes} minutes
+- The link can only be used ONCE
+- Do not share this link with anyone
+- Change your password immediately after logging in
+
+If you did not request this password reset, please contact your IT administrator immediately.";
+    }
+
+    private static string BuildHtmlEmail(string userEmail, string passwordRetrievalUrl, double expiryMinutes)
+    {
+        return $@"<!DOCTYPE html>
+<html>
+<head>
+    <meta charset=""UTF-8"">
+    <meta name=""viewport"" content=""width=device-width, initial-scale=1.0"">
+    <style>
+        body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }}
+        .header {{ background-color: #0078d4; color: white; padding: 20px; text-align: center; border-radius: 5px 5px 0 0; }}
+        .content {{ background-color: #f9f9f9; padding: 30px; border: 1px solid #ddd; }}
+        .button {{ display: inline-block; padding: 12px 24px; background-color: #0078d4; color: white; text-decoration: none; border-radius: 5px; margin: 20px 0; }}
+        .warning {{ background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 15px; margin: 20px 0; }}
+        .footer {{ text-align: center; color: #777; font-size: 12px; margin-top: 20px; }}
+    </style>
+</head>
+<body>
+    <div class=""header"">
+        <h2>Password Reset Request Approved</h2>
+    </div>
+    <div class=""content"">
+        <p>Your password reset request for <strong>{userEmail}</strong> has been approved by your supervisor.</p>
+        
+        <p>Click the button below to retrieve your temporary password:</p>
+        
+        <p style=""text-align: center;"">
+            <a href=""{passwordRetrievalUrl}"" class=""button"">Retrieve Password</a>
+        </p>
+        
+        <div class=""warning"">
+            <strong>⚠️ IMPORTANT:</strong>
+            <ul>
+                <li>This link expires in <strong>{expiryMinutes} minutes</strong></li>
+                <li>The link can only be used <strong>ONCE</strong></li>
+                <li>Do not share this link with anyone</li>
+                <li>Change your password immediately after logging in</li>
+            </ul>
+        </div>
+        
+        <p style=""font-size: 12px; color: #666;"">If the button doesn't work, copy and paste this link into your browser:<br>
+        <a href=""{passwordRetrievalUrl}"">{passwordRetrievalUrl}</a></p>
+    </div>
+    <div class=""footer"">
+        <p>If you did not request this password reset, please contact your IT administrator immediately.</p>
+    </div>
+</body>
+</html>";
+    }
+}
+

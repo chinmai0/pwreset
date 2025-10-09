@@ -28,9 +28,10 @@ builder.Services.AddSingleton<ITokenHasher, Pbkdf2TokenHasher>();
 builder.Services.AddSingleton<IPasswordGenerator, SecurePasswordGenerator>();
 builder.Services.AddSingleton<IPasswordEncryptor, AesPasswordEncryptor>();
 
-// Notifications / ServiceNow
+// Notifications / ServiceNow / Email
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<IApprovalNotifier, ServiceNowApprovalNotifier>();
+builder.Services.AddSingleton<IEmailService, AzureCommunicationEmailService>();
 
 // existing: builder.Services.AddFunctionsWorkerDefaults();
 builder.Services.AddFunctionsWorkerDefaults();

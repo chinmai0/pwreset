@@ -21,6 +21,7 @@ public sealed class ResetRequest
     private readonly IResetsStore _resets;
     private readonly ITokenHasher _hasher;
     private readonly IApprovalNotifier _notifier;
+    private readonly IEmailService _emailService;
     private readonly IPasswordGenerator _passwordGen;
     private readonly IPasswordEncryptor _encryptor;
     private readonly IConfiguration _cfg;
@@ -40,6 +41,7 @@ public sealed class ResetRequest
         ITokenHasher hasher,
         IConfiguration cfg,
         IApprovalNotifier notifier,
+        IEmailService emailService,
         IPasswordGenerator passwordGen,
         IPasswordEncryptor encryptor)
     {
@@ -48,6 +50,7 @@ public sealed class ResetRequest
         _resets = resets;
         _hasher = hasher;
         _notifier = notifier;
+        _emailService = emailService;
         _passwordGen = passwordGen;
         _encryptor = encryptor;
         _cfg = cfg;
@@ -145,7 +148,7 @@ public sealed class ResetRequest
 
                 await _resets.ReplaceAsync(latest, ctx.CancellationToken);
 
-                // Send retrieval link via ServiceNow to secondary email (notes only)
+                // Send retrieval link directly via email to user's secondary email
                 var baseUrl2 = _cfg["FUNCTION_APP_BASE_URL"] ?? $"http://localhost:{_cfg["FUNCTIONS_HTTPWORKER_PORT"] ?? "7071"}";
                 if (!baseUrl2.EndsWith("/")) baseUrl2 += "/";
                 var passwordRetrievalUrl2 = $"{baseUrl2}api/reset/{latest.Id}/password";
@@ -156,22 +159,39 @@ public sealed class ResetRequest
                     _log.LogWarning("MVP ONLY (Dev): password_retrieval_url for {RequestId} = {Url}", latest.Id, passwordRetrievalUrl2);
                 }
                 
-                try
+                // Send email directly to secondary email (NOT via ServiceNow)
+                if (string.IsNullOrWhiteSpace(user.SecondaryEmail))
                 {
-                    await _notifier.NotifySupervisorAsync(
-                        requestId: latest.Id,
-                        userEmail: user.Email,
-                        supervisorEmail: user.SupervisorEmail,
-                        secondaryEmail: user.SecondaryEmail,
-                        token: string.Empty,
-                        passwordRetrievalUrl: passwordRetrievalUrl2,
-                        requestedAtUtc: now2,
-                        includePasswordRetrievalLink: true,
-                        ct: ctx.CancellationToken);
+                    _log.LogWarning("No secondary email for user {UserEmail}, cannot send password retrieval link for {RequestId}", 
+                        user.Email, latest.Id);
                 }
-                catch (Exception ex)
+                else
                 {
-                    _log.LogError(ex, "servicenow_notify_failed {RequestId}", latest.Id);
+                    try
+                    {
+                        var emailSent = await _emailService.SendPasswordRetrievalLinkAsync(
+                            requestId: latest.Id,
+                            userEmail: user.Email,
+                            secondaryEmail: user.SecondaryEmail,
+                            passwordRetrievalUrl: passwordRetrievalUrl2,
+                            expiresAtUtc: latest.PasswordRetrievalExpiresAtUtc!.Value,
+                            ct: ctx.CancellationToken);
+                        
+                        if (emailSent)
+                        {
+                            _log.LogInformation("Password retrieval email sent to {SecondaryEmail} for {RequestId}", 
+                                user.SecondaryEmail, latest.Id);
+                        }
+                        else
+                        {
+                            _log.LogWarning("Failed to send password retrieval email to {SecondaryEmail} for {RequestId}", 
+                                user.SecondaryEmail, latest.Id);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _log.LogError(ex, "email_send_failed for {RequestId} to {SecondaryEmail}", latest.Id, user.SecondaryEmail);
+                    }
                 }
 
                 var res2 = req.CreateResponse(HttpStatusCode.Created);
