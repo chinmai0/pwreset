@@ -195,6 +195,37 @@ public sealed class AzureCommunicationEmailService : IEmailService
         }
     }
 
+    private static void AddAcsAuthenticationHeaders(HttpRequestMessage request, Uri requestUri, string accessKey, string contentBody)
+    {
+        // ACS requires HMAC-SHA256 authentication
+        // Reference: https://learn.microsoft.com/en-us/rest/api/communication/
+        
+        var utcNow = DateTimeOffset.UtcNow;
+        var dateHeader = utcNow.ToString("r"); // RFC1123 format
+        var host = requestUri.Host;
+        var pathAndQuery = requestUri.PathAndQuery;
+
+        // Add required headers
+        request.Headers.Add("x-ms-date", dateHeader);
+        request.Headers.Add("x-ms-content-sha256", Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(contentBody))));
+        request.Headers.Host = host;
+
+        // Build the string to sign
+        var method = request.Method.Method.ToUpperInvariant();
+        var contentHash = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(contentBody)));
+        
+        var stringToSign = $"{method}\n{pathAndQuery}\n{dateHeader};{host};{contentHash}";
+
+        // Compute HMAC-SHA256 signature
+        var keyBytes = Convert.FromBase64String(accessKey);
+        using var hmac = new HMACSHA256(keyBytes);
+        var signatureBytes = hmac.ComputeHash(Encoding.UTF8.GetBytes(stringToSign));
+        var signature = Convert.ToBase64String(signatureBytes);
+
+        // Add Authorization header
+        request.Headers.Authorization = new AuthenticationHeaderValue("HMAC-SHA256", signature);
+    }
+
     private async Task<bool> SendViaSendGridAsync(
         string requestId,
         string userEmail,
