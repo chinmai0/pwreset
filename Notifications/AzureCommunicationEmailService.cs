@@ -129,8 +129,18 @@ public sealed class AzureCommunicationEmailService : IEmailService
                 Content = new StringContent(jsonPayload, Encoding.UTF8, "application/json")
             };
 
-            // Add HMAC-SHA256 authentication headers for ACS
-            AddAcsAuthenticationHeaders(req, requestUri!, accessKey!, jsonPayload);
+            // Choose auth mode: default to api-key unless explicitly set to hmac
+            var authMode = (_cfg["AZURE_COMMUNICATION_EMAIL_AUTH"] ?? "api-key").Trim().ToLowerInvariant();
+            if (authMode == "hmac")
+            {
+                AddAcsAuthenticationHeaders(req, requestUri!, accessKey!, jsonPayload);
+            }
+            else
+            {
+                // api-key header
+                req.Headers.Remove("api-key");
+                req.Headers.Add("api-key", accessKey!);
+            }
 
             using var resp = await client.SendAsync(req, timeoutCts.Token);
             if (!resp.IsSuccessStatusCode)
@@ -206,15 +216,16 @@ public sealed class AzureCommunicationEmailService : IEmailService
         var pathAndQuery = requestUri.PathAndQuery;
 
         // Add required headers
+        request.Headers.Remove("x-ms-date");
         request.Headers.Add("x-ms-date", dateHeader);
-        request.Headers.Add("x-ms-content-sha256", Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(contentBody))));
-        request.Headers.Host = host;
+        request.Headers.Remove("x-ms-content-sha256");
+        var contentHashB64 = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(contentBody)));
+        request.Headers.Add("x-ms-content-sha256", contentHashB64);
+        // Do not manually set Host; HttpClient will add it from the URI
 
         // Build the string to sign
         var method = request.Method.Method.ToUpperInvariant();
-        var contentHash = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(contentBody)));
-        
-        var stringToSign = $"{method}\n{pathAndQuery}\n{dateHeader};{host};{contentHash}";
+        var stringToSign = $"{method}\n{pathAndQuery}\n{dateHeader};{host};{contentHashB64}";
 
         // Compute HMAC-SHA256 signature
         var keyBytes = Convert.FromBase64String(accessKey);
@@ -223,7 +234,9 @@ public sealed class AzureCommunicationEmailService : IEmailService
         var signature = Convert.ToBase64String(signatureBytes);
 
         // Add Authorization header
-        request.Headers.Authorization = new AuthenticationHeaderValue("HMAC-SHA256", signature);
+        // Format: HMAC-SHA256 SignedHeaders=x-ms-date;host;x-ms-content-sha256&Signature=<base64>
+        var authParam = $"SignedHeaders=x-ms-date;host;x-ms-content-sha256&Signature={signature}";
+        request.Headers.Authorization = new AuthenticationHeaderValue("HMAC-SHA256", authParam);
     }
 
     private async Task<bool> SendViaSendGridAsync(
