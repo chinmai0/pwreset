@@ -14,8 +14,8 @@
     </button>
   </div>
 
-  <!-- Development-only: manual email entry when STT/TTS not available -->
-  <div class="form-field" *ngIf="isDev && devTextOnly">
+  <!-- Development: manual email entry (optional alongside voice) -->
+  <div class="form-field" *ngIf="isDev">
     <label class="label" for="dev-email">Work email (development mode)</label>
     <input
       id="dev-email"
@@ -31,8 +31,8 @@
     </div>
   </div>
 
-  <!-- Display the captured email once it's available -->
-  <div class="captured-email-section" *ngIf="email && !(isDev && devTextOnly)">
+  <!-- Display the captured email once it's available (prod only; in dev use the input above) -->
+  <div class="captured-email-section" *ngIf="email && !isDev">
     <label class="label" for="email">Captured Email</label>
     <input
       id="email"

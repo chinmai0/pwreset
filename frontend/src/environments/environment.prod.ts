@@ -1,6 +1,6 @@
 export const environment = {
   production: true,
-  apiBase: '/api',
+  apiBase: 'http://localhost:7071/api',
   appInsightsConnectionString: '',
   
   // Speech config

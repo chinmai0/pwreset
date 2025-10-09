@@ -76,18 +76,47 @@ export class SpeechService {
     const audioConfig = SpeechSDK.AudioConfig.fromDefaultMicrophoneInput();
     const recognizer = new SpeechSDK.SpeechRecognizer(this.speechConfig!, audioConfig);
 
+    // Verbose diagnostics to help troubleshoot "listening but nothing happens"
+    // These handlers are no-ops in production but very helpful during dev.
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (recognizer as any).sessionStarted = (_s: unknown, e: unknown) => console.debug('[Speech] sessionStarted', e);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (recognizer as any).recognizing = (_s: unknown, e: any) => console.debug('[Speech] recognizing', e?.result?.text);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (recognizer as any).recognized = (_s: unknown, e: any) => console.debug('[Speech] recognized', e?.result?.text);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (recognizer as any).canceled = (_s: unknown, e: unknown) => console.warn('[Speech] canceled', e);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (recognizer as any).sessionStopped = (_s: unknown, e: unknown) => console.debug('[Speech] sessionStopped', e);
+    } catch {
+      // Swallow event attachment issues silently; not critical for functionality
+    }
+
     return new Promise((resolve, reject) => {
       recognizer.recognizeOnceAsync(result => {
-        recognizer.close(); // Clean up the recognizer.
-        if (result.reason === SpeechSDK.ResultReason.RecognizedSpeech) {
-          resolve(result.text);
-        } else {
-          // Provide a more descriptive error message.
-          reject(`Speech could not be recognized. Reason: ${SpeechSDK.ResultReason[result.reason]}`);
+        try {
+          if (result.reason === SpeechSDK.ResultReason.RecognizedSpeech) {
+            resolve(result.text);
+            return;
+          }
+          // Surface rich cancellation details when available
+          const details = SpeechSDK.CancellationDetails.fromResult(result);
+          const reasonLabel = SpeechSDK.ResultReason[result.reason] ?? 'Unknown';
+          const msg = details?.errorDetails
+            ? `Speech not recognized. Reason: ${reasonLabel}. Details: ${details.errorDetails}`
+            : `Speech not recognized. Reason: ${reasonLabel}.`;
+          reject(msg);
+        } finally {
+          recognizer.close();
         }
       }, error => {
-        recognizer.close(); // Clean up on error as well.
-        reject(error);
+        try {
+          console.error('[Speech] recognizeOnce error', error);
+          reject(error);
+        } finally {
+          recognizer.close();
+        }
       });
     });
   }

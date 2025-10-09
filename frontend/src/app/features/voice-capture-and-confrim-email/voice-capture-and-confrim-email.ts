@@ -31,8 +31,8 @@ export class VoiceCaptureAndConfirm implements OnInit {
   step: 'capture' | 'confirm' = 'capture';
   assistantResponse = 'Welcome! Press the button and say your email address.';
   isDev = !environment.production;
-  // Enable text-only input in development by default (no STT/TTS)
-  devTextOnly = true;
+  // Enable STT/TTS by default. Set to true only if you want text-only dev mode.
+  devTextOnly = false;
 
   constructor(
     private router: Router,
