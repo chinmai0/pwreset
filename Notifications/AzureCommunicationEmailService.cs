@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
@@ -85,20 +86,16 @@ public sealed class AzureCommunicationEmailService : IEmailService
 
         // Ensure base endpoint is a valid absolute URI and ends with '/'
         if (!baseEndpoint!.EndsWith("/")) baseEndpoint += "/";
-        if (!Uri.TryCreate(baseEndpoint, UriKind.Absolute, out var baseUri))
+        
+        // Build the full absolute URL (emails:send contains colon, so cannot be relative path)
+        var fullUrl = $"{baseEndpoint}emails:send?api-version=2023-03-31";
+        
+        if (!Uri.TryCreate(fullUrl, UriKind.Absolute, out var requestUri))
         {
             _log.LogError("ACS endpoint is not a valid absolute URI: {Endpoint}", baseEndpoint);
             return false;
         }
 
-        // Use BaseAddress + relative path to avoid invalid absolute URI errors
-        client.BaseAddress = baseUri;
-        var relativePath = "emails:send?api-version=2023-03-31";
-
-        // Correct header for ACS Email REST API is 'api-key'
-        client.DefaultRequestHeaders.Remove("Ocp-Apim-Subscription-Key");
-        client.DefaultRequestHeaders.Remove("api-key");
-        client.DefaultRequestHeaders.Add("api-key", accessKey);
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
         var expiryMinutes = Math.Round((expiresAtUtc - DateTime.UtcNow).TotalMinutes, 0);
@@ -126,10 +123,14 @@ public sealed class AzureCommunicationEmailService : IEmailService
 
         try
         {
-            var req = new HttpRequestMessage(HttpMethod.Post, relativePath)
+            var jsonPayload = JsonSerializer.Serialize(payload);
+            var req = new HttpRequestMessage(HttpMethod.Post, fullUrl)
             {
-                Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+                Content = new StringContent(jsonPayload, Encoding.UTF8, "application/json")
             };
+
+            // Add HMAC-SHA256 authentication headers for ACS
+            AddAcsAuthenticationHeaders(req, requestUri!, accessKey!, jsonPayload);
 
             using var resp = await client.SendAsync(req, timeoutCts.Token);
             if (!resp.IsSuccessStatusCode)
