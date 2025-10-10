@@ -3,8 +3,7 @@
 margin: 8px auto 18px;
 padding: 22px 24px;
 border-radius: 16px;
-background:
-radial-gradient(640px 240px at 85% 0%, color-mix)(in oklab, var(--accent-1) 12%, transparent) 0, transparent radial-gradient(520px 220px at 0% 100%, color-mix)(in oklab, var(--accent-2) 10%, transparent) 0, transparent var(--surface);
+background: var(--surface);
 border:1px solid var(--line);
 box-shadow: var(--shadow-1);
 }

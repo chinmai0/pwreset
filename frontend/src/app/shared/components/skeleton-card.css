@@ -1,8 +1,16 @@
 .skeleton {
   border-radius: 12px;
-  background: linear-gradient(90deg, #eee 25%, #f5f5f5 37%, #eee 63%);
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--line) 37%, var(--surface-2) 63%);
   background-size: 400% 100%;
   animation: shimmer 1.2s ease-in-out infinite;
 }
 @keyframes shimmer { 0%{background-position:100% 0} 100%{background-position:0 0} }
+
+/* Enhanced contrast for dark mode skeleton */
+.theme-dark .skeleton {
+  background: linear-gradient(90deg, 
+    color-mix(in oklab, var(--surface) 100%, transparent) 25%, 
+    color-mix(in oklab, var(--surface) 100%, white 8%) 37%, 
+    color-mix(in oklab, var(--surface) 100%, transparent) 63%);
+}
 
