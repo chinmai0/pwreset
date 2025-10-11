@@ -44,9 +44,6 @@ public sealed class ServiceNowApprovalCallback
         if (string.IsNullOrWhiteSpace(body?.requestId))
             return await BadRequest(req, "requestId is required");
 
-        if (!body.approved)
-            return await BadRequest(req, "approved must be true");
-
         var id = body.requestId!.Trim();
         
         // Try to find in main container first (cross-partition query)
@@ -65,7 +62,34 @@ public sealed class ServiceNowApprovalCallback
         if (doc.Status != ResetState.PendingApproval)
             return await Conflict(req, $"Request is {doc.Status}, cannot approve");
 
+        // Check if approval token has expired
         var now = DateTime.UtcNow;
+        if (now > doc.TokenExpiresAtUtc)
+        {
+            _log.LogWarning("Approval token expired for {RequestId}, marking as expired", doc.Id);
+            doc.Status = ResetState.Expired;
+            doc.Audit.Add(new AuditEntry { TsUtc = now, Who = "system", What = "approval_token_expired" });
+            await _resets.ReplaceAsync(doc, ctx.CancellationToken);
+            return await Conflict(req, "Request has expired. Please submit a new request.");
+        }
+
+        // Handle rejection path from ServiceNow
+        if (!body.approved)
+        {
+            doc.Status = ResetState.Rejected;
+            doc.Approval.ApproverIp = GetClientIp(req) ?? "servicenow";
+            doc.Audit.Add(new AuditEntry { TsUtc = now, Who = body.approverEmail ?? "servicenow", What = "rejected_in_servicenow" });
+
+            await _resets.ReplaceAsync(doc, ctx.CancellationToken);
+
+            _log.LogInformation("servicenow_rejection_applied {Id} {UserEmail}", doc.Id, doc.UserEmail);
+
+            var rej = req.CreateResponse(HttpStatusCode.OK);
+            await rej.WriteAsJsonAsync(new ResponseDto(doc.Id, doc.Status.ToString()), ctx.CancellationToken);
+            return rej;
+        }
+
+        // Otherwise, apply approval
         doc.Status = ResetState.Approved;
         doc.Approval.ApprovedAtUtc = now;
         doc.Approval.ApproverIp = GetClientIp(req) ?? "servicenow";

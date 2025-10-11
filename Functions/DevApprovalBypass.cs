@@ -88,7 +88,22 @@ public sealed class DevApprovalBypass
         if (doc.Status != ResetState.PendingApproval)
             return await Conflict(req, $"Request is already {doc.Status}, cannot approve");
 
+        // Check if approval token has expired
         var now = DateTime.UtcNow;
+        if (now > doc.TokenExpiresAtUtc)
+        {
+            _log.LogWarning("Approval token expired for {RequestId}, marking as expired", doc.Id);
+            doc.Status = ResetState.Expired;
+            doc.Audit.Add(new AuditEntry { TsUtc = now, Who = "system", What = "approval_token_expired" });
+            
+            // Update in the appropriate container
+            if (string.IsNullOrWhiteSpace(doc.ServiceNowTicketNumber))
+                await _resets.ReplacePendingAsync(doc, ctx.CancellationToken);
+            else
+                await _resets.ReplaceAsync(doc, ctx.CancellationToken);
+                
+            return await Conflict(req, "Request has expired. Please submit a new request.");
+        }
         doc.Status = ResetState.Approved;
         doc.Approval.ApprovedAtUtc = now;
         doc.Approval.ApproverIp = GetClientIp(req) ?? "dev-bypass";

@@ -82,11 +82,12 @@ public sealed class ResetPasswordRetrieve
         
         doc.PasswordRetrievedAtUtc = now;
         doc.PasswordRetrievedFromIp = clientIp;
+        doc.Status = Models.ResetStatus.Completed;  // Mark as completed to prevent reuse
         doc.Audit.Add(new AuditEntry 
         { 
             TsUtc = now, 
             Who = clientIp ?? "unknown", 
-            What = "password_retrieved" 
+            What = "password_retrieved_completed" 
         });
 
         await _resets.ReplaceAsync(doc, ctx.CancellationToken);

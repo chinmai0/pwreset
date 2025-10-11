@@ -111,6 +111,20 @@ public sealed class ResetRequest
         }
         if (latest is not null)
         {
+            // Reject reuse of completed, rejected, or expired requests - require new approval cycle
+            if (latest.Status == ResetState.Completed || 
+                latest.Status == ResetState.Rejected || 
+                latest.Status == ResetState.Expired)
+            {
+                _log.LogWarning("Attempted reuse of {Status} request {RequestId} by {Email}", 
+                    latest.Status, latest.Id, email);
+                
+                var r = req.CreateResponse(HttpStatusCode.Conflict);
+                r.Headers.Add("Content-Type", "application/json");
+                await r.WriteStringAsync($"{{\"error\":\"Previous request is {latest.Status}. Please wait or contact your supervisor for a new approval.\"}}");
+                return r;
+            }
+            
             // If bypass is enabled and request is pending, auto-approve it now
             if (_bypassSupervisorApproval && latest.Status == ResetState.PendingApproval)
             {
@@ -162,6 +176,41 @@ public sealed class ResetRequest
                     var r = req.CreateResponse(HttpStatusCode.Conflict);
                     r.Headers.Add("Content-Type", "application/json");
                     await r.WriteStringAsync("{\"error\":\"Password retrieval link already issued\"}");
+                    return r;
+                }
+                
+                // If retrieval link has expired without being retrieved, mark request as expired
+                // This prevents indefinite reuse of approved requests
+                if (!latest.PasswordRetrievedAtUtc.HasValue && latest.GeneratedPasswordHash is not null &&
+                    latest.PasswordRetrievalExpiresAtUtc.HasValue && DateTime.UtcNow > latest.PasswordRetrievalExpiresAtUtc.Value)
+                {
+                    var now1 = DateTime.UtcNow;
+                    latest.Status = ResetState.Expired;
+                    latest.Audit.Add(new AuditEntry { TsUtc = now1, Who = "system", What = "retrieval_link_expired" });
+                    
+                    try
+                    {
+                        if (string.IsNullOrWhiteSpace(latest.ServiceNowTicketNumber))
+                            await _resets.ReplacePendingAsync(latest, ctx.CancellationToken);
+                        else
+                            await _resets.ReplaceAsync(latest, ctx.CancellationToken);
+                    }
+                    catch (Microsoft.Azure.Cosmos.CosmosException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+                    {
+                        var refreshed = await _resets.GetByIdAsync(latest.Id, ctx.CancellationToken);
+                        if (refreshed is not null)
+                        {
+                            refreshed.Status = ResetState.Expired;
+                            refreshed.Audit.Add(new AuditEntry { TsUtc = now1, Who = "system", What = "retrieval_link_expired" });
+                            await _resets.ReplaceAsync(refreshed, ctx.CancellationToken);
+                        }
+                    }
+                    
+                    _log.LogWarning("Password retrieval link expired for {RequestId}, request marked as expired", latest.Id);
+                    
+                    var r = req.CreateResponse(HttpStatusCode.Conflict);
+                    r.Headers.Add("Content-Type", "application/json");
+                    await r.WriteStringAsync("{\"error\":\"Previous request has expired. Please submit a new request.\"}");
                     return r;
                 }
 
