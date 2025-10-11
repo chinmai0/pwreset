@@ -111,19 +111,8 @@ public sealed class ResetRequest
         }
         if (latest is not null)
         {
-            // Reject reuse of completed, rejected, or expired requests - require new approval cycle
-            if (latest.Status == ResetState.Completed || 
-                latest.Status == ResetState.Rejected || 
-                latest.Status == ResetState.Expired)
-            {
-                _log.LogWarning("Attempted reuse of {Status} request {RequestId} by {Email}", 
-                    latest.Status, latest.Id, email);
-                
-                var r = req.CreateResponse(HttpStatusCode.Conflict);
-                r.Headers.Add("Content-Type", "application/json");
-                await r.WriteStringAsync($"{{\"error\":\"Previous request is {latest.Status}. Please wait or contact your supervisor for a new approval.\"}}");
-                return r;
-            }
+            // If latest request is in a terminal state (Completed/Rejected/Expired), allow creating a new request.
+            // Only block flows that are PendingApproval or Approved below.
             
             // If bypass is enabled and request is pending, auto-approve it now
             if (_bypassSupervisorApproval && latest.Status == ResetState.PendingApproval)
