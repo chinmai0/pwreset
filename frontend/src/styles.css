@@ -211,6 +211,7 @@ body::before {
   cursor: pointer;
   transition: 0.15s;
   font: var(--label);
+  color: var(--ink);
 }
 .btn:hover {
   box-shadow: var(--shadow-1);
@@ -254,10 +255,15 @@ body::before {
   border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--surface);
+  color: var(--ink);
 }
 .input:focus {
   outline: 2px solid color-mix(in oklab, var(--brand) 28%, transparent);
   border-color: var(--brand);
+}
+.input::placeholder {
+  color: var(--muted);
+  opacity: 1; /* ensure consistent contrast across browsers */
 }
 .help {
   color: var(--muted);

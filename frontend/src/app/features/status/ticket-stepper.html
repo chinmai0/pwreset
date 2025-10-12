@@ -1,59 +1,75 @@
-<app-page-header title="Get Password" subtitle="Request status and delivery">
-  <a class="btn" routerLink="/request/confirm" [state]="{ email: userEmail }">Back</a>
+<app-page-header title="Request Status" subtitle="View your password reset request" help="Check the approval status of your request. Once approved by your supervisor, you'll receive a secure one-time link via email.">
 </app-page-header>
 
 <section class="card stack">
-  <div class="stepper">
-    <div class="step"><span class="icon">1</span> Capture Email</div>
-    <div class="step"><span class="icon">2</span> Confirm</div>
-    <div class="step step--active"><span class="icon">3</span> Get Password</div>
-  </div>
+  <div *ngIf="!ticketId">
+    <h2>Check Request Status</h2>
+    <p class="help">View the status of your existing password reset request. If approved, you'll see information about retrieving your password.</p>
 
-  <h2 class="mt-4">Get your password</h2>
-  <p class="help">Create or resume your request. We’ll handle supervisor approval.</p>
+    <div class="form-field mt-3">
+      <label class="label">User Email</label>
+      <div class="help">For: <strong>{{ userEmail || '(not set)' }}</strong></div>
+    </div>
 
-  <div class="form-field mt-3">
-    <label class="label">User</label>
-    <div class="help">For: <strong>{{ userEmail }}</strong></div>
-  </div>
-
-  <div class="row mt-4">
-    <button class="btn btn--primary" (click)="submit()" [disabled]="!userEmail || submitBusy">
-      {{ submitBusy ? 'Working…' : 'Get Password' }}
-    </button>
-  </div>
-  <div class="help" *ngIf="!userEmail">Please start from the capture step to provide your email.</div>
-
-  <app-alert *ngIf="message" type="danger" class="mt-3">
-    {{ message }}
-  </app-alert>
-
-  <ng-container *ngIf="ticketId">
-    <div class="card mt-6">
-      <h3>
-        Status <span class="badge">Ticket {{ ticketId }}</span>
-      </h3>
-      <div class="stack mt-3" style="--gap:12px">
-        <app-alert *ngIf="!approved" type="info">
-          Your supervisor has not yet approved the request.
-        </app-alert>
-        <app-alert *ngIf="approved" type="success">
-          Email with a one-time access link was sent. The link expires in 10 minutes.
-        </app-alert>
-        <div class="help" *ngIf="approved && retrievalExpiresAt">Expires at: {{ retrievalExpiresAt | date:'short' }}</div>
-        
-        <!-- DEV ONLY: Bypass approval button -->
-        <div *ngIf="isDev && !approved" class="mt-3">
-          <button 
-            class="btn btn--warning" 
-            (click)="bypassApproval()" 
-            [disabled]="bypassBusy"
-            title="Development only: Manually approve this request for testing">
-            {{ bypassBusy ? 'Approving…' : '🔓 Bypass Approval (Dev Only)' }}
-          </button>
-          <div class="help mt-2">⚠️ Development feature: Manually approve without supervisor</div>
-        </div>
+    <div class="alert alert--info mt-3">
+      <div class="help">
+        <strong>💡 Note:</strong> You need to provide your email first. Click "Back to Start" to begin.
       </div>
     </div>
-  </ng-container>
+
+    <div class="row mt-4">
+      <button class="btn btn--primary" (click)="checkStatus()" [disabled]="!userEmail || submitBusy">
+        {{ submitBusy ? 'Checking…' : '🔍 Check Status' }}
+      </button>
+      <a routerLink="/" class="btn">← Back to Start</a>
+    </div>
+
+    <app-alert *ngIf="message" type="danger" class="mt-3">
+      {{ message }}
+    </app-alert>
+  </div>
+
+  <div *ngIf="ticketId">
+    <h2>
+      Request Status <span class="badge">Ticket {{ ticketId }}</span>
+    </h2>
+    
+    <div class="form-field mt-3">
+      <label class="label">User Email</label>
+      <div class="help"><strong>{{ userEmail }}</strong></div>
+    </div>
+
+    <div class="stack mt-4">
+      <app-alert *ngIf="!approved" type="info">
+        <strong>⏳ Pending Approval</strong>
+        <div class="mt-2">Your supervisor has not yet approved the request. You'll receive an email notification once approved.</div>
+      </app-alert>
+      <app-alert *ngIf="approved" type="success">
+        <strong>✅ Approved</strong>
+        <div class="mt-2">A one-time access link was sent to your email. The link expires in 10 minutes.</div>
+      </app-alert>
+      <div class="help" *ngIf="approved && retrievalExpiresAt">Link expires at: {{ retrievalExpiresAt | date:'short' }}</div>
+      
+      <!-- Refresh button -->
+      <div class="row mt-3">
+        <button class="btn" (click)="checkStatus()" [disabled]="submitBusy">
+          {{ submitBusy ? 'Refreshing…' : '🔄 Refresh Status' }}
+        </button>
+        <a routerLink="/" class="btn btn--ghost">← Back to Home</a>
+      </div>
+
+      <!-- DEV ONLY: Bypass approval button -->
+      <div *ngIf="isDev && !approved" class="mt-4 card" style="background: var(--surface-2); padding: var(--space-3);">
+        <div class="help" style="margin-bottom: var(--space-2);">⚠️ Development Tools</div>
+        <button 
+          class="btn btn--warning" 
+          (click)="bypassApproval()" 
+          [disabled]="bypassBusy"
+          title="Development only: Manually approve this request for testing">
+          {{ bypassBusy ? 'Approving…' : '🔓 Bypass Approval (Dev Only)' }}
+        </button>
+        <div class="help mt-2">Click to simulate supervisor approval for testing</div>
+      </div>
+    </div>
+  </div>
 </section>

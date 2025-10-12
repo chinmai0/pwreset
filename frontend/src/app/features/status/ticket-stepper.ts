@@ -36,15 +36,29 @@ export class TicketStepperComponent implements OnInit {
   submitBusy = false;
   bypassBusy = false;
   isDev = !environment.production;
+  fromRequest = false; // True if user just created a request and was redirected here
 
   ngOnInit(): void {
     const nav = this.router.getCurrentNavigation();
     const fromNav = nav?.extras?.state?.['userEmail'] ?? '';
+    const ticketFromNav = nav?.extras?.state?.['ticketId'] ?? '';
+    const fromRequestFlag = nav?.extras?.state?.['fromRequest'] ?? false;
+    
     const fromState = this.appState.userEmail() || '';
+    const ticketFromState = this.appState.ticketId() || '';
+    
     this.userEmail = fromNav || fromState;
+    this.fromRequest = fromRequestFlag;
+    
+    // If we have ticket info from navigation or state, display it
+    if (ticketFromNav || ticketFromState) {
+      this.ticketId = ticketFromNav || ticketFromState;
+      // Automatically fetch the latest status
+      this.checkStatus();
+    }
   }
 
-  submit(): void {
+  checkStatus(): void {
     if (!this.userEmail || this.submitBusy) return;
     this.submitBusy = true;
     this.message = '';
@@ -58,25 +72,28 @@ export class TicketStepperComponent implements OnInit {
           
           // Update app state
           this.appState.updateState({
+            userEmail: this.userEmail,
             ticketId: res.ticketId,
             requestStatus: res.approved ? 'approved' : 'pending'
           });
           
           if (this.approved) {
-            this.toast.success('Approved. One-time access link sent.');
+            this.toast.success('Approved! One-time access link sent to your email.');
           } else {
-            this.toast.info('Request created. Waiting for supervisor approval.');
+            this.toast.info('Request found. Waiting for supervisor approval.');
           }
         } else {
-          this.message = res.message ?? 'Failed to create request';
+          this.message = res.message ?? 'No request found for this email';
           this.toast.error(this.message);
         }
         this.submitBusy = false;
+        this.fromRequest = false; // Clear flag after first check
       },
       error: (err: any) => {
         console.error(err);
         this.message = err.message || 'Server error.';
         this.submitBusy = false;
+        this.fromRequest = false;
       }
     });
   }

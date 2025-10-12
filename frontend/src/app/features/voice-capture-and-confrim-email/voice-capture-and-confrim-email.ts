@@ -1,6 +1,6 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { MaskEmailPipe } from '../../shared/pipes/mask-email.pipe';
 import { AutoFocusDirective } from '../../shared/directives/auto-focus';
@@ -8,6 +8,9 @@ import { UserService } from '../../core/services/user';
 import { PageHeaderComponent } from '../../shared/components/page-header';
 import { AlertComponent } from '../../shared/components/alert';
 import { SpeechService } from '../../core/services/speech';
+import { TicketService } from '../../core/services/ticket';
+import { AppStateService } from '../../core/services/app-state.service';
+import { ToastService } from '../../core/services/toast.service';
 import { environment } from 'environments/environment';
 
 @Component({
@@ -16,6 +19,7 @@ import { environment } from 'environments/environment';
   imports: [
     CommonModule,
     FormsModule,
+    RouterLink,
     MaskEmailPipe,
     AutoFocusDirective,
     PageHeaderComponent,
@@ -25,14 +29,19 @@ import { environment } from 'environments/environment';
   styleUrls: ['voice-capture-and-confrim-email.css']
 })
 export class VoiceCaptureAndConfirm implements OnInit {
+  private tickets = inject(TicketService);
+  private appState = inject(AppStateService);
+  private toast = inject(ToastService);
+
   email = '';
   message = '';
   isListening = false;
   step: 'capture' | 'confirm' = 'capture';
   assistantResponse = 'Welcome! Press the button and say your email address.';
   isDev = !environment.production;
-  // Enable STT/TTS by default. Set to true only if you want text-only dev mode.
-  devTextOnly = false;
+  showChoices = false;
+  requestBusy = false;
+  devEmailInput = '';
 
   constructor(
     private router: Router,
@@ -41,13 +50,17 @@ export class VoiceCaptureAndConfirm implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    // In development text-only mode, avoid using TTS
-    if (this.isDev && this.devTextOnly) {
-      this.assistantResponse = 'Enter your work email below and click "Looks good".';
-      return;
-    }
     // Speak the initial welcome message when the component loads.
-    this.speech.speakText(this.assistantResponse);
+    if (!this.isDev) {
+      this.speech.speakText(this.assistantResponse);
+    }
+  }
+
+  useDevEmail(): void {
+    if (!this.devEmailInput) return;
+    this.email = this.devEmailInput.toLowerCase().trim();
+    this.step = 'confirm';
+    this.assistantResponse = `Email entered: ${this.email}. Click "Yes, Looks Good" to confirm.`;
   }
 
   async handleVoiceCommand() {
@@ -101,13 +114,90 @@ export class VoiceCaptureAndConfirm implements OnInit {
   async handleConfirmation(confirmation: string) {
     if (confirmation.toLowerCase().includes('yes')) {
       await this.speakAndSetResponse('Thank you. Validating now.');
-      this.validate(); // Proceed with validation
+      this.confirmEmail(); // Proceed with validation
     } else {
       // If not "yes", reset to capture the email again.
       this.email = '';
       this.step = 'capture';
+      this.devEmailInput = '';
       await this.speakAndSetResponse('My apologies. Please press the button and say your email address again.');
     }
+  }
+
+  confirmEmail(): void {
+    if (!this.email) return;
+    this.message = '';
+    this.users.validateUser(this.email).subscribe({
+      next: (res: { ok: boolean; user?: any; message?: string }) => {
+        if (res.ok) {
+          this.showChoices = true;
+          if (!this.isDev) {
+            this.speakAndSetResponse('Email confirmed. Choose to request a password reset or check an existing request status.');
+          }
+        } else {
+          this.message = res.message ?? 'User not found.';
+          this.email = '';
+          this.step = 'capture';
+          this.devEmailInput = '';
+        }
+      },
+      error: (err: any) => {
+        console.error(err);
+        this.message = 'Server error validating user.';
+        this.email = '';
+        this.step = 'capture';
+        this.devEmailInput = '';
+      }
+    });
+  }
+
+  requestReset(): void {
+    if (!this.email || this.requestBusy) return;
+    this.requestBusy = true;
+    this.message = '';
+
+    this.tickets.createTicket(this.email, '').subscribe({
+      next: (res) => {
+        if (res.ok && res.ticketId) {
+          // Update app state
+          this.appState.updateState({
+            userEmail: this.email,
+            ticketId: res.ticketId,
+            requestStatus: res.approved ? 'approved' : 'pending'
+          });
+
+          this.toast.success('Password reset request created successfully.');
+          
+          // Navigate to status page
+          this.router.navigate(['/status'], { 
+            state: { 
+              userEmail: this.email,
+              ticketId: res.ticketId,
+              fromRequest: true
+            } 
+          });
+        } else {
+          this.message = res.message ?? 'Failed to create request';
+          this.toast.error(this.message);
+          this.requestBusy = false;
+        }
+      },
+      error: (err: any) => {
+        console.error(err);
+        this.message = err.error?.message || err.message || 'Server error.';
+        this.toast.error(this.message);
+        this.requestBusy = false;
+      }
+    });
+  }
+
+  resetFlow(): void {
+    this.email = '';
+    this.devEmailInput = '';
+    this.message = '';
+    this.step = 'capture';
+    this.showChoices = false;
+    this.assistantResponse = 'Welcome! Press the button and say your email address.';
   }
 
   private async speakAndSetResponse(text: string) {
@@ -115,21 +205,4 @@ export class VoiceCaptureAndConfirm implements OnInit {
     await this.speech.speakText(text);
   }
 
-  validate() {
-    if (!this.email) return;
-    this.users.validateUser(this.email).subscribe({
-      next: (res: { ok: boolean; user?: any; message?: string }) => {
-        if (res.ok) {
-          (window as any).toast?.('User confirmed. Proceeding to supervisor step.');
-          this.router.navigate(['/status'], { state: { userEmail: this.email } });
-        } else {
-          this.message = res.message ?? 'User not found.';
-        }
-      },
-      error: (err: any) => {
-        console.error(err);
-        this.message = 'Server error.';
-      }
-    });
-  }
 }

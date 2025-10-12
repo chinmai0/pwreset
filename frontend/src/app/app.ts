@@ -14,8 +14,7 @@ import { HttpClient } from '@angular/common/http';
         <span class="brand">Voicing AI Assistant</span>
         <nav class="row">
           <a [routerLink]="['/']" routerLinkActive="badge" [routerLinkActiveOptions]="{ exact: true }">Home</a>
-          <a routerLink="/request" routerLinkActive="badge">Request</a>
-          <a routerLink="/status" routerLinkActive="badge">Get Password</a>
+          <a routerLink="/request" routerLinkActive="badge">Password Reset</a>
         </nav>
         <div class="topbar-right">
           <span class="avatar" title="Signed in">

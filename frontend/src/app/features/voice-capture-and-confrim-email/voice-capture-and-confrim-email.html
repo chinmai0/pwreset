@@ -1,13 +1,30 @@
-<app-page-header title="Password Reset" subtitle="Step 1 of 3 · Voice Capture"></app-page-header>
+<app-page-header title="Password Reset" subtitle="Step 1: Provide your work email" help="Use voice or text to enter your email. After confirmation, you can request a new password reset or check the status and get your password if already approved."></app-page-header>
 
 <section class="card stack voice-capture-container">
+  <!-- DEV MODE: Text input override -->
+  <div *ngIf="isDev && step === 'capture' && !email" class="alert alert--info mt-3">
+    <div class="help">🔧 Dev Mode: Enter email directly</div>
+    <div class="form-field mt-2">
+      <input
+        [(ngModel)]="devEmailInput"
+        type="email"
+        class="input"
+        placeholder="dev@example.com"
+        (keyup.enter)="useDevEmail()"
+      />
+      <button class="btn btn--primary mt-2" (click)="useDevEmail()" [disabled]="!devEmailInput">
+        Use This Email
+      </button>
+    </div>
+  </div>
+
   <!-- Assistant's text prompt -->
-  <div class="assistant-response">
+  <div class="assistant-response" *ngIf="!showChoices">
     <p>{{ assistantResponse }}</p>
   </div>
 
   <!-- Voice interaction button -->
-  <div class="button-container">
+  <div class="button-container" *ngIf="!showChoices">
     <button (click)="handleVoiceCommand()" [disabled]="isListening" class="mic-button" [class.listening]="isListening">
       <span class="icon">🎤</span>
       <span class="text">{{ isListening ? 'Listening...' : 'Push to Talk' }}</span>
@@ -15,7 +32,7 @@
   </div>
 
   <!-- Display the captured email once it's available -->
-  <div class="captured-email-section" *ngIf="email">
+  <div class="captured-email-section" *ngIf="email && !showChoices">
     <label class="label" for="email">Captured Email</label>
     <input
       id="email"
@@ -23,15 +40,56 @@
       type="email"
       class="input"
       placeholder="name@company.com"
-      readonly
+      [readonly]="!isDev"
     />
     <div class="help">Masked: {{ email | maskEmail }}</div>
+    <div class="help mt-2" *ngIf="isDev">💡 You can edit the email above if needed</div>
   </div>
 
   <!-- Manual override buttons appear during the confirmation step -->
-  <div class="manual-override" *ngIf="step === 'confirm' && !isListening">
-    <button class="btn btn--primary" (click)="validate()">Yes, Looks Good</button>
+  <div class="manual-override" *ngIf="step === 'confirm' && !isListening && !showChoices">
+    <button class="btn btn--primary" (click)="confirmEmail()">Yes, Looks Good</button>
     <button class="btn" (click)="handleConfirmation('no')">No, Re-record</button>
+  </div>
+
+  <!-- Choice screen after email is confirmed -->
+  <div *ngIf="showChoices" class="stack" style="text-align: center; max-width: 520px; margin: 0 auto;">
+    <h3>✓ Email Confirmed</h3>
+    <div class="form-field">
+      <label class="label">Your Email</label>
+      <div class="help"><strong>{{ email }}</strong></div>
+    </div>
+    
+    <div class="alert alert--info mt-3">
+      <strong>What would you like to do?</strong>
+      <div class="help mt-2">Choose one of the options below</div>
+    </div>
+
+    <div class="stack mt-4">
+      <div class="card" style="padding: var(--space-4); text-align: left; border: 2px solid var(--brand);">
+        <h3 style="margin: 0 0 var(--space-2); font-size: 16px;">🔐 Request New Password Reset</h3>
+        <p class="help" style="margin-bottom: var(--space-3);">
+          Start a new password reset request. Your supervisor will receive a notification and must approve before you can retrieve your password.
+        </p>
+        <button class="btn btn--primary" (click)="requestReset()" [disabled]="requestBusy" style="width: 100%;">
+          {{ requestBusy ? 'Creating Request...' : 'Create New Request' }}
+        </button>
+      </div>
+      
+      <div class="card" style="padding: var(--space-4); text-align: left;">
+        <h3 style="margin: 0 0 var(--space-2); font-size: 16px;">📋 Check Status & Get Password</h3>
+        <p class="help" style="margin-bottom: var(--space-3);">
+          View the status of a previously submitted request. If approved, you'll find the secure link to retrieve your password.
+        </p>
+        <button class="btn" routerLink="/status" [state]="{ userEmail: email }" style="width: 100%;">
+          Check Request Status
+        </button>
+      </div>
+    </div>
+
+    <button class="btn btn--ghost mt-4" (click)="resetFlow()">
+      ← Use Different Email
+    </button>
   </div>
 
   <app-alert *ngIf="message" type="danger" class="mt-3">
