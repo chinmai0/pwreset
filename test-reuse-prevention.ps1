@@ -10,7 +10,7 @@ Write-Host "=== Testing Security Fix: Prevent Completed Request Reuse ===" -Fore
 Write-Host ""
 Write-Host "Scenario:" -ForegroundColor Yellow
 Write-Host "  1. User requests reset" -ForegroundColor Yellow
-Write-Host "  2. Supervisor approves (or bypass auto-approves)" -ForegroundColor Yellow
+Write-Host "  2. Supervisor approves (or dev bypass approves)" -ForegroundColor Yellow
 Write-Host "  3. User successfully retrieves password" -ForegroundColor Yellow
 Write-Host "  4. User requests reset AGAIN" -ForegroundColor Yellow
 Write-Host "  5. Should FAIL - require new approval cycle`n" -ForegroundColor Yellow
@@ -34,8 +34,18 @@ try {
     exit 1
 }
 
-# Step 2: Second request (triggers approval and password generation with bypass mode)
-Write-Host "`nStep 2: Making second request (triggers approval with bypass)..." -ForegroundColor Green
+# Step 2: Approve (dev bypass) then request password link
+Write-Host "`nStep 2: Approving via dev bypass (if available), then issuing password link..." -ForegroundColor Green
+$devBody = @{ requestId = $requestId; userEmail = $userEmail } | ConvertTo-Json
+try {
+    Invoke-RestMethod -Method Post `
+      -Uri "$baseUrl/dev/approve" `
+      -Body $devBody `
+      -ContentType 'application/json' -ErrorAction Stop | Out-Null
+} catch {
+    Write-Host "  (Dev bypass not available or failed; ensure you are in Development and bypass enabled)" -ForegroundColor Yellow
+}
+
 $body2 = @{ userEmail = $userEmail } | ConvertTo-Json
 try {
     $r2 = Invoke-RestMethod -Method Post `

@@ -114,41 +114,8 @@ public sealed class ResetRequest
             // If latest request is in a terminal state (Completed/Rejected/Expired), allow creating a new request.
             // Only block flows that are PendingApproval or Approved below.
             
-            // If bypass is enabled and request is pending, auto-approve it now
-            if (_bypassSupervisorApproval && latest.Status == ResetState.PendingApproval)
-            {
-                var now0 = DateTime.UtcNow;
-                latest.Status = ResetState.Approved;
-                latest.Approval.ApprovedAtUtc = now0;
-                latest.Audit.Add(new AuditEntry { TsUtc = now0, Who = "system", What = "auto_approved_bypass" });
-                
-                // Persist depending on container; handle 404 if doc moved between read and write
-                try
-                {
-                    if (string.IsNullOrWhiteSpace(latest.ServiceNowTicketNumber))
-                        await _resets.ReplacePendingAsync(latest, ctx.CancellationToken);
-                    else
-                        await _resets.ReplaceAsync(latest, ctx.CancellationToken);
-                }
-                catch (Microsoft.Azure.Cosmos.CosmosException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
-                {
-                    // Doc moved to main container; fetch and update there
-                    var refreshed = await _resets.GetByIdAsync(latest.Id, ctx.CancellationToken);
-                    if (refreshed is not null)
-                    {
-                        refreshed.Status = latest.Status;
-                        refreshed.Approval.ApprovedAtUtc = latest.Approval.ApprovedAtUtc;
-                        refreshed.Audit.Add(new AuditEntry { TsUtc = now0, Who = "system", What = "auto_approved_bypass" });
-                        await _resets.ReplaceAsync(refreshed, ctx.CancellationToken);
-                        latest = refreshed;
-                    }
-                }
-                
-                _log.LogInformation("Request auto-approved via BYPASS_SUPERVISOR_APPROVAL for {RequestId}", latest.Id);
-                
-                // Now fall through to the Approved logic below to issue password
-            }
-            else if (latest.Status == ResetState.PendingApproval)
+            // Pending approval requires explicit supervisor approval (or dev bypass endpoint during development)
+            if (latest.Status == ResetState.PendingApproval)
             {
                 var r = req.CreateResponse(HttpStatusCode.Conflict);
                 r.Headers.Add("Content-Type", "application/json");

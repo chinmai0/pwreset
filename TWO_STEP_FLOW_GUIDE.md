@@ -23,7 +23,7 @@ The password reset system uses a **two-step flow** where:
 | Setting | Behavior |
 |---------|----------|
 | `BYPASS_SUPERVISOR_APPROVAL=false` (default) | Requires supervisor approval via ServiceNow before issuing password link |
-| `BYPASS_SUPERVISOR_APPROVAL=true` | Skips supervisor approval - auto-approves on second request |
+| `BYPASS_SUPERVISOR_APPROVAL=true` | Enables development-only manual bypass via `/api/dev/approve` button; no auto-approve |
 
 ---
 
@@ -59,7 +59,7 @@ User clicks link: GET /api/reset/{id}/password
    Return password (one-time use)
 ```
 
-### Bypass Flow (BYPASS_SUPERVISOR_APPROVAL=true)
+### Dev Bypass Flow (BYPASS_SUPERVISOR_APPROVAL=true)
 
 ```
 1st Request: POST /api/reset/request
@@ -68,11 +68,11 @@ User clicks link: GET /api/reset/{id}/password
          ↓
    Status: PendingApproval
          ↓
+Dev Button: POST /api/dev/approve (manual)
+         ↓
+Status: Approved
+         ↓
 2nd Request: POST /api/reset/request
-         ↓
-   Auto-approve (bypass supervisor)
-         ↓
-   Status: Approved
          ↓
    Generate password + 10m TTL retrieval link
          ↓

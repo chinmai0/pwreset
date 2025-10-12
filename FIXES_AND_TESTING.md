@@ -9,31 +9,29 @@
 
 **Fix:** Removed the manual `Content-Type` header before `WriteAsJsonAsync()` call. The `WriteAsJsonAsync()` method automatically sets the correct content type.
 
-### 2. **Logic Flow Issue - Bypass Auto-Approval**
-**Problem:** When `BYPASS_SUPERVISOR_APPROVAL=true`, the first request would auto-approve, but then the code would still check for pending status and return 409.
+### 2. **Logic Flow Update - Dev Bypass Requires Button**
+**Change:** Auto-approval on second request has been removed. Even in development, approval occurs only via the dev bypass endpoint triggered by the UI button.
 
-**Root Cause:** The code used `if` statements instead of `else if`, causing it to check pending status even after auto-approving.
-
-**Fix:** Changed line 116 from `if` to `else if` to ensure proper flow control. Now when auto-approval happens, it falls through to the Approved logic.
+**Reason:** Prevent silent approvals in dev; bypass must be explicit and auditable.
 
 ### 3. **Missing Development Logging**
 **Problem:** Password retrieval URLs weren't being logged in development mode when issued after approval.
 
 **Fix:** Added development logging at lines 154-157 to log the password retrieval URL whenever a password link is issued.
 
-## Current Two-Step Flow (with Bypass Enabled)
+## Current Two-Step Flow (with Dev Bypass Enabled)
 
-When `BYPASS_SUPERVISOR_APPROVAL=true`:
+When `BYPASS_SUPERVISOR_APPROVAL=true` in Development:
 
 1. **First Request** (`POST /api/reset/request`):
    - Creates a new reset request with status `PendingApproval`
    - Returns 201 Created with the request ID and status
    - Sends initial ServiceNow ticket (without password link)
 
-2. **Second Request** (`POST /api/reset/request` with same email):
-   - Finds the existing `PendingApproval` request
-   - Auto-approves it immediately (bypass enabled)
-   - Generates password and creates retrieval link
+2. **Dev Bypass** (`POST /api/dev/approve` via UI button):
+   - Approves the pending request (development-only)
+   - Logs `manually_approved_via_dev_endpoint`
+   - User then makes second request to issue password link
    - Returns 201 Created with password expiry time
    - Updates ServiceNow ticket with password retrieval link
    - **Logs password retrieval URL to console in Development mode**
@@ -66,7 +64,7 @@ If you encounter **409 Conflict** errors, it means there's an existing reset req
 ```
 This will show you instructions to delete the request.
 
-### Run the Test
+### Run the Test (Dev Bypass)
 
 ```powershell
 .\test-flow3.ps1
@@ -75,22 +73,23 @@ This will show you instructions to delete the request.
 ### Expected Output
 
 ```
---- Starting Two-Step Flow Test (Bypass Enabled) ---
+--- Starting Two-Step Flow Test (Dev Bypass) ---
 
 1. Making first request to /api/reset/request...
    First Request Response Status: PendingApproval
    Request ID: <guid>
 
-2. Making second request to /api/reset/request (triggers bypass approval and link issuance)...
+2. Calling /api/dev/approve to approve pending request...
+   Dev Bypass Response: Approved
+
+3. Making second request to /api/reset/request...
    Second Request Response Status: Approved
    Password link expires: <timestamp>
 
-✅ Request successfully auto-approved and password link issued (Bypass Enabled).
-
-3. Retrieving password from /api/reset/<guid>/password...
+4. Retrieving password from /api/reset/<guid>/password...
    Generated Password: <16-char password>
 
-4. Attempting to retrieve password again (should fail)...
+5. Attempting to retrieve password again (should fail)...
    Expected error: The remote server returned an error: (410) Gone.
 ✅ Correctly failed: Password has already been retrieved.
 
@@ -123,13 +122,13 @@ You should see in the Azure Functions console:
 
 ### Password Retrieval Link Not Logged?
 - Ensure `AZURE_FUNCTIONS_ENVIRONMENT=Development` in `local.settings.json`
-- Check the second request logs (after auto-approval)
+- Check the second request logs (after approval)
 
 ## Configuration Reference
 
 Key settings in `local.settings.json`:
 
-- `BYPASS_SUPERVISOR_APPROVAL`: `"true"` - Auto-approves on second request
+- `BYPASS_SUPERVISOR_APPROVAL`: `"true"` - Enables dev bypass endpoint/button
 - `AZURE_FUNCTIONS_ENVIRONMENT`: `"Development"` - Enables dev logging
 - `TOKEN_TTL_MINUTES`: `"30"` - Approval token expiry
 - `PASSWORD_TTL_MINUTES`: `"10"` - Password retrieval link expiry (default if not set)

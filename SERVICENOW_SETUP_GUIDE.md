@@ -221,7 +221,7 @@ Ensure your Azure Function App's configuration (or `local.settings.json` for loc
 *   **`FUNCTION_APP_BASE_URL`**: The base URL of your deployed Azure Function App (e.g., `https://your-app.azurewebsites.net`). For local, `http://localhost:7071`. This is used to construct the password retrieval link.
 *   **`PASSWORD_ENCRYPTION_KEY`**: A 32-byte Base64 encoded key for password encryption. (Use Azure Key Vault reference in production).
 *   **`PASSWORD_TTL_MINUTES`**: How long the password retrieval link is valid (default: `10`).
-*   **`BYPASS_SUPERVISOR_APPROVAL`**: Set to `"true"` for local testing to skip actual ServiceNow approval, `"false"` for production.
+*   **`BYPASS_SUPERVISOR_APPROVAL`**: Set to `"true"` in Development to enable the dev bypass endpoint/button (manual approval). `"false"` for production.
 
 ---
 
@@ -248,9 +248,10 @@ After setting up all the above, thoroughly test the flow:
     *   Click the link from the secondary email.
     *   Verify `GET /api/reset/{id}/password` successfully returns the password once, then returns a `410 Gone` error on subsequent attempts.
 
-5.  **Test Bypass Mode (Optional, Local Only)**:
-    *   Set `BYPASS_SUPERVISOR_APPROVAL="true"` in your `local.settings.json`.
-    *   Repeat steps 1 and 3. On the second request, it should automatically approve and issue the password link without requiring a manual ServiceNow approval.
+5.  **Test Dev Bypass (Optional, Local Only)**:
+    *   Set `BYPASS_SUPERVISOR_APPROVAL="true"` and ensure `AZURE_FUNCTIONS_ENVIRONMENT="Development"`.
+    *   After Step 1, click the "Bypass Approval (Dev Only)" button in the frontend (or call `POST /api/dev/approve` with `requestId` and `userEmail`).
+    *   Then perform Step 3 to issue the password link.
 
 ---
 

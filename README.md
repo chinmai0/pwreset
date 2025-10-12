@@ -58,8 +58,8 @@ A secure Azure Functions-based password reset system with ServiceNow integration
 
 2. **Second Request** - User requests password link
    - `POST /api/reset/request` with same email
-   - Auto-approves the pending request
-   - Generates password and creates retrieval link (10 min TTL)
+   - In development, use the dev bypass button (calls `POST /api/dev/approve`) to approve pending requests
+   - After approval, generates password and creates retrieval link (10 min TTL)
    - Updates ServiceNow ticket with password link
 
 3. **Retrieve Password** - User gets password
@@ -150,7 +150,7 @@ Expected output:
 
 | Setting | Required | Description |
 |---------|----------|-------------|
-| `BYPASS_SUPERVISOR_APPROVAL` | No | `true` = auto-approve on 2nd request, `false` = require ServiceNow approval (default) |
+| `BYPASS_SUPERVISOR_APPROVAL` | No | `true` = enable dev bypass endpoint/button in Development; no auto-approve; `false` = require ServiceNow approval (default) |
 | `PASSWORD_TTL_MINUTES` | No | Password retrieval link expiry (default: 10) |
 | `TOKEN_TTL_MINUTES` | No | Approval token expiry (default: 30) |
 | `PASSWORD_ENCRYPTION_KEY` | Yes | Base64-encoded 32-byte AES key |

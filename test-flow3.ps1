@@ -28,10 +28,22 @@ try {
     exit
 }
 
-# 2. Second Request: Request Password Link (this will trigger auto-approval)
-# With BYPASS_SUPERVISOR_APPROVAL=true, this call will auto-approve the pending request
-# and then issue the password retrieval link.
-Write-Host "2. Making second request to /api/reset/request (triggers bypass approval and link issuance)..."
+# 2. Dev Bypass Approval (Development only):
+# If BYPASS_SUPERVISOR_APPROVAL=true and running in Development, approve via dev endpoint
+Write-Host "2. Calling /api/dev/approve to approve pending request (dev only)..."
+$devApproveBody = @{ requestId = $r1.id; userEmail = $userEmail } | ConvertTo-Json
+try {
+    $dev = Invoke-RestMethod -Method Post `
+      -Uri "$baseUrl/dev/approve" `
+      -Body $devApproveBody `
+      -ContentType 'application/json' -ErrorAction Stop
+    Write-Host "   Dev Bypass Response: $($dev.status)`n"
+} catch {
+    Write-Host "   Dev bypass not available or failed (this is expected in prod). $_" -ForegroundColor Yellow
+}
+
+# 3. Second Request: Request Password Link (after approval)
+Write-Host "3. Making second request to /api/reset/request (after approval)..."
 $body2 = @{ userEmail = $userEmail } | ConvertTo-Json
 try {
     $r2 = Invoke-RestMethod -Method Post `
@@ -56,7 +68,7 @@ try {
 
 # 3. Retrieve Password:
 # This should return the plaintext password.
-Write-Host "3. Retrieving password from /api/reset/$requestId/password..."
+Write-Host "4. Retrieving password from /api/reset/$requestId/password..."
 $pwd = Invoke-RestMethod -Method Get `
   -Uri "$baseUrl/reset/$requestId/password"
 
@@ -66,7 +78,7 @@ if ($null -eq $pwd.password) {
 }
 
 # 4. Attempt to retrieve password again (should fail as it's one-time use)
-Write-Host "4. Attempting to retrieve password again (should fail)..."
+Write-Host "5. Attempting to retrieve password again (should fail)..."
 try {
     Invoke-RestMethod -Method Get `
       -Uri "$baseUrl/reset/$requestId/password" -ErrorAction Stop

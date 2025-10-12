@@ -76,35 +76,15 @@ doc.Audit.Add(new AuditEntry {
 });
 ```
 
-#### Option B: Auto-Bypass
-**Implementation:** `Functions/ResetRequest.cs` (Lines 104-115)
+#### Option B: Dev Bypass (Manual)
+**Implementation:** `Functions/DevApprovalBypass.cs`
 
 **What Happens:**
-1. If `BYPASS_SUPERVISOR_APPROVAL=true` in configuration
-2. When user makes second request and status is still `PendingApproval`
-3. System auto-approves the request immediately
-4. Adds audit entry: `"auto_approved_bypass"`
-5. Falls through to Step 3 (password generation)
-
-**Code Evidence:**
-```csharp
-// Lines 105-115 in ResetRequest.cs
-if (_bypassSupervisorApproval && latest.Status == ResetState.PendingApproval)
-{
-    var now0 = DateTime.UtcNow;
-    latest.Status = ResetState.Approved;
-    latest.Approval.ApprovedAtUtc = now0;
-    latest.Audit.Add(new AuditEntry { 
-        TsUtc = now0, 
-        Who = "system", 
-        What = "auto_approved_bypass" 
-    });
-    await _resets.ReplaceAsync(latest, ctx.CancellationToken);
-    _log.LogInformation("Request auto-approved via BYPASS_SUPERVISOR_APPROVAL for {RequestId}", latest.Id);
-    
-    // Now fall through to the Approved logic below to issue password
-}
-```
+1. If `AZURE_FUNCTIONS_ENVIRONMENT=Development` AND `BYPASS_SUPERVISOR_APPROVAL=true`
+2. Developer clicks the "Bypass Approval (Dev Only)" button in the UI
+3. Frontend calls `POST /api/dev/approve` with request ID and user email
+4. System marks the request as `Approved` and logs `manually_approved_via_dev_endpoint`
+5. User then makes the second request to generate password and email link
 
 ---
 

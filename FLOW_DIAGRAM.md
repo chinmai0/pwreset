@@ -54,8 +54,8 @@
                     │                           │
          ┌──────────▼──────────┐    ┌──────────▼──────────┐
          │  Option A:          │    │  Option B:          │
-         │  ServiceNow         │    │  Auto-Bypass        │
-         │  Webhook            │    │  (if configured)    │
+         │  ServiceNow         │    │  Dev Bypass         │
+         │  Webhook            │    │  (manual, dev only) │
          └──────────┬──────────┘    └──────────┬──────────┘
                     │                           │
                     │ Supervisor                │ BYPASS_SUPERVISOR_
@@ -69,8 +69,8 @@
     │       approval             │              │
     └────────────────────────────┘              │
                     │                           │
-                    │ Updates status            │ Auto-approves on
-                    │ to "Approved"             │ second request
+                    │ Updates status            │ Dev button approves
+                    │ to "Approved"             │ via /api/dev/approve
                     │                           │
                     └───────────┬───────────────┘
                                 │

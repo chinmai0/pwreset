@@ -12,9 +12,9 @@ The application now sends password retrieval links **directly via email** to the
 - Supervisor receives notification via ServiceNow email with approval token
 - **ServiceNow is used for approval workflow only**
 
-### ✅ Step 2: Supervisor Approves OR Bypass
+### ✅ Step 2: Supervisor Approves OR Dev Bypass
 - **Option A:** Supervisor approves via ServiceNow webhook callback
-- **Option B:** System auto-approves if `BYPASS_SUPERVISOR_APPROVAL=true`
+- **Option B:** Dev-only manual bypass via `/api/dev/approve` when `BYPASS_SUPERVISOR_APPROVAL=true`
 - Request status changes to "Approved"
 
 ### ✅ Step 3: User Requests Again → Direct Email with Password Link

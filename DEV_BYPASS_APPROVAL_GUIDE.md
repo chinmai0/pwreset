@@ -75,16 +75,9 @@ Success toast: "Request approved! Now click 'Get Password' again to retrieve it.
 User clicks "Get Password" again → Backend issues password → Email sent
 ```
 
-## Difference from Auto-Approve
+## Bypass Behavior
 
-### Auto-Approve (existing feature)
-- **Location:** `Functions/ResetRequest.cs` (lines 108-118)
-- **Trigger:** Automatic when calling `/api/reset/request` the second time
-- **Configuration:** `BYPASS_SUPERVISOR_APPROVAL=true`
-- **Behavior:** Silently approves and immediately issues password in one call
-- **Use Case:** Completely skip approval step for testing
-
-### Manual Bypass (new feature)
+### Manual Bypass (current behavior)
 - **Location:** `Functions/DevApprovalBypass.cs`
 - **Trigger:** Manual button click in frontend
 - **Configuration:** `BYPASS_SUPERVISOR_APPROVAL=true` + `AZURE_FUNCTIONS_ENVIRONMENT=Development`
