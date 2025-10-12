@@ -1,6 +1,6 @@
 {
     "/api": {
-        "target": "http://localhost:7071",
+        "target": "https://fa-voice-reset-sea-dev-cterafa3egehhqa4.southeastasia-01.azurewebsites.net",
         "secure": false,
         "changeOrigin": true,
         "logLevel": "debug"

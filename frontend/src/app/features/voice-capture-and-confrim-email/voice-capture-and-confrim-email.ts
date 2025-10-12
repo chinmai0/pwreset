@@ -130,6 +130,8 @@ export class VoiceCaptureAndConfirm implements OnInit {
     this.users.validateUser(this.email).subscribe({
       next: (res: { ok: boolean; user?: any; message?: string }) => {
         if (res.ok) {
+          // Save the confirmed email to app state
+          this.appState.setUserEmail(this.email);
           this.showChoices = true;
           if (!this.isDev) {
             this.speakAndSetResponse('Email confirmed. Choose to request a password reset or check an existing request status.');
@@ -198,6 +200,8 @@ export class VoiceCaptureAndConfirm implements OnInit {
     this.step = 'capture';
     this.showChoices = false;
     this.assistantResponse = 'Welcome! Press the button and say your email address.';
+    // Clear the app state when starting over
+    this.appState.clear();
   }
 
   private async speakAndSetResponse(text: string) {
