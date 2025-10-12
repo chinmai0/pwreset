@@ -1,6 +1,7 @@
 export const environment = {
   production: true,
-  apiBase: 'http://localhost:7071/api',
+  //apiBase: 'http://localhost:7071/api',
+  apiBase: 'https://fa-voice-reset-sea-dev-cterafa3egehhqa4.southeastasia-01.azurewebsites.net/api',
   appInsightsConnectionString: '',
   
   // Speech config
