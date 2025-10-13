@@ -10,6 +10,7 @@
         type="email"
         class="input"
         placeholder="dev@example.com"
+        appAutoFocus
         (keyup.enter)="useDevEmail()"
       />
       <button class="btn btn--primary mt-2" (click)="useDevEmail()" [disabled]="!devEmailInput">

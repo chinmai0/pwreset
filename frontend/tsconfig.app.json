@@ -7,7 +7,15 @@
     "types": [],
     "baseUrl": "./",
     "paths": {
-      "environments/*": ["src/environments/*"]
+      "environments/*": ["src/environments/*"],
+      "assert": ["src/shims/empty"],
+      "url": ["src/shims/empty"],
+      "util": ["src/shims/empty"],
+      "fs": ["src/shims/empty"],
+      "net": ["src/shims/empty"],
+      "tls": ["src/shims/empty"],
+      "https-proxy-agent": ["src/shims/empty"],
+      "ws": ["src/shims/empty"]
     }
   },
   "include": [
