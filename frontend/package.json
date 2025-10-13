@@ -46,15 +46,5 @@
     "karma-jasmine": "~5.1.0",
     "karma-jasmine-html-reporter": "~2.1.0",
     "typescript": "~5.9.2"
-  },
-  "browser": {
-    "assert": false,
-    "util": false,
-    "url": false,
-    "fs": false,
-    "net": false,
-    "tls": false,
-    "https-proxy-agent": false,
-    "ws": false
   }
 }
