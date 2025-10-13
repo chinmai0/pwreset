@@ -15,6 +15,7 @@ export interface StatusDto {
   status: string;
   requestedAtUtc: string;
   expiresAtUtc: string;
+  passwordRetrievalExpiresAtUtc?: string;
 }
 
 export interface CreateTicketResult {

@@ -79,6 +79,11 @@ export class TicketStepperComponent implements OnInit {
         const status = res.status?.toLowerCase() || '';
         this.approved = status === 'approved';
         
+        // Update retrieval expiry time if available
+        if (res.details?.passwordRetrievalExpiresAtUtc) {
+          this.retrievalExpiresAt = res.details.passwordRetrievalExpiresAtUtc;
+        }
+        
         // Update app state with latest status
         this.appState.updateState({
           requestStatus: status
@@ -86,7 +91,7 @@ export class TicketStepperComponent implements OnInit {
 
         if (this.approved) {
           this.toast.success('Approved! One-time access link sent to your email.');
-        } else if (status === 'pending') {
+        } else if (status === 'pending' || status === 'pendingapproval') {
           this.toast.info('Request pending. Waiting for supervisor approval.');
         }
         

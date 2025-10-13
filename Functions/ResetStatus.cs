@@ -20,7 +20,12 @@ public sealed class ResetStatus
         _json = new(JsonSerializerDefaults.Web);
     }
 
-    public sealed record StatusDto(string id, string status, DateTime requestedAtUtc, DateTime expiresAtUtc);
+    public sealed record StatusDto(
+        string id, 
+        string status, 
+        DateTime requestedAtUtc, 
+        DateTime expiresAtUtc,
+        DateTime? passwordRetrievalExpiresAtUtc);
 
     [Function("ResetStatus")]
     public async Task<HttpResponseData> Run(
@@ -48,7 +53,12 @@ public sealed class ResetStatus
 
         var res = req.CreateResponse(HttpStatusCode.OK);
         await res.WriteAsJsonAsync(
-            new StatusDto(doc.Id, doc.Status.ToString(), doc.RequestedAtUtc, doc.TokenExpiresAtUtc),
+            new StatusDto(
+                doc.Id, 
+                doc.Status.ToString(), 
+                doc.RequestedAtUtc, 
+                doc.TokenExpiresAtUtc,
+                doc.PasswordRetrievalExpiresAtUtc),
             ctx.CancellationToken);
         return res;
     }
