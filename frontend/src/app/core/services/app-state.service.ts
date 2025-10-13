@@ -22,11 +22,31 @@ export class AppStateService {
     try {
       const stored = sessionStorage.getItem(STORAGE_KEY);
       if (stored) {
-        return JSON.parse(stored);
+        const parsed = JSON.parse(stored);
+        // Validate that the loaded state has the expected structure
+        if (this.isValidState(parsed)) {
+          return parsed;
+        } else {
+          console.warn('Invalid state structure in sessionStorage, resetting to default');
+        }
       }
     } catch (err) {
       console.warn('Failed to load state from sessionStorage', err);
     }
+    return this.getDefaultState();
+  }
+
+  private isValidState(state: any): state is AppState {
+    return (
+      state !== null &&
+      typeof state === 'object' &&
+      (state.userEmail === null || typeof state.userEmail === 'string') &&
+      (state.ticketId === null || typeof state.ticketId === 'string') &&
+      (state.requestStatus === null || typeof state.requestStatus === 'string')
+    );
+  }
+
+  private getDefaultState(): AppState {
     return {
       userEmail: null,
       ticketId: null,
@@ -67,11 +87,7 @@ export class AppStateService {
   }
 
   clear() {
-    const emptyState: AppState = {
-      userEmail: null,
-      ticketId: null,
-      requestStatus: null
-    };
+    const emptyState = this.getDefaultState();
     this.stateSignal.set(emptyState);
     try {
       sessionStorage.removeItem(STORAGE_KEY);

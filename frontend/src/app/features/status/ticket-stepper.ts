@@ -39,25 +39,74 @@ export class TicketStepperComponent implements OnInit {
   fromRequest = false; // True if user just created a request and was redirected here
 
   ngOnInit(): void {
+    // Priority: navigation state > app state service (for persistence)
     const nav = this.router.getCurrentNavigation();
     const fromNav = nav?.extras?.state?.['userEmail'] ?? '';
     const ticketFromNav = nav?.extras?.state?.['ticketId'] ?? '';
     const fromRequestFlag = nav?.extras?.state?.['fromRequest'] ?? false;
     
+    // Get persisted state from AppStateService
     const fromState = this.appState.userEmail() || '';
     const ticketFromState = this.appState.ticketId() || '';
+    const statusFromState = this.appState.requestStatus() || '';
     
+    // Use navigation state first, fall back to persisted state
     this.userEmail = fromNav || fromState;
     this.fromRequest = fromRequestFlag;
     
     // If we have ticket info from navigation or state, display it
     if (ticketFromNav || ticketFromState) {
       this.ticketId = ticketFromNav || ticketFromState;
-      // Automatically fetch the latest status
-      this.checkStatus();
+      this.approved = statusFromState === 'approved';
+      
+      // Auto-fetch status if coming from a request or if we have persisted state
+      if (this.fromRequest || ticketFromState) {
+        this.fetchStatus();
+      }
     }
   }
 
+  /**
+   * Fetch status of an existing ticket
+   */
+  fetchStatus(): void {
+    if (!this.ticketId || this.submitBusy) return;
+    this.submitBusy = true;
+    this.message = '';
+
+    this.tickets.ticketStatus(this.ticketId).subscribe({
+      next: (res) => {
+        const status = res.status?.toLowerCase() || '';
+        this.approved = status === 'approved';
+        
+        // Update app state with latest status
+        this.appState.updateState({
+          requestStatus: status
+        });
+
+        if (this.approved) {
+          this.toast.success('Approved! One-time access link sent to your email.');
+        } else if (status === 'pending') {
+          this.toast.info('Request pending. Waiting for supervisor approval.');
+        }
+        
+        this.submitBusy = false;
+        this.fromRequest = false; // Clear flag after first check
+      },
+      error: (err: any) => {
+        console.error(err);
+        this.message = err.error?.error || err.message || 'Failed to fetch status.';
+        this.toast.error(this.message);
+        this.submitBusy = false;
+        this.fromRequest = false;
+      }
+    });
+  }
+
+  /**
+   * Check for any existing request for the user's email
+   * This creates a new request or returns existing one
+   */
   checkStatus(): void {
     if (!this.userEmail || this.submitBusy) return;
     this.submitBusy = true;
@@ -110,9 +159,15 @@ export class TicketStepperComponent implements OnInit {
     this.tickets.devApproveRequest(this.ticketId, this.userEmail).subscribe({
       next: (res) => {
         if (res.ok) {
-          this.toast.success('Request approved! Now click "Get Password" again to retrieve it.');
-          this.approved = false; // Reset so user can click Get Password again
-          this.ticketId = ''; // Reset ticket display
+          this.toast.success('Request approved! Refreshing status...');
+          
+          // Update state to approved
+          this.appState.updateState({ requestStatus: 'approved' });
+          
+          // Automatically refresh to show updated status
+          setTimeout(() => {
+            this.fetchStatus();
+          }, 1000);
         } else {
           this.message = res.message ?? 'Failed to approve request';
           this.toast.error(this.message);
@@ -120,8 +175,8 @@ export class TicketStepperComponent implements OnInit {
         this.bypassBusy = false;
       },
       error: (err: any) => {
-        console.error(err);
-        this.message = err.error?.error || err.message || 'Server error.';
+        console.error('Bypass approval error:', err);
+        this.message = err.error?.error || err.error?.message || err.message || 'Server error during approval.';
         this.toast.error(this.message);
         this.bypassBusy = false;
       }

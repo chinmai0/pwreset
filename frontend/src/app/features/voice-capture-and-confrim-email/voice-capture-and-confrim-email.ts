@@ -50,8 +50,19 @@ export class VoiceCaptureAndConfirm implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    // Check if there's already a user email in state
+    const existingEmail = this.appState.userEmail();
+    if (existingEmail) {
+      // Pre-populate with existing email and go to confirm/choices
+      this.email = existingEmail;
+      this.devEmailInput = existingEmail;
+      this.step = 'confirm';
+      this.showChoices = true; // Skip re-validation, user already validated
+      this.assistantResponse = `Welcome back! You're logged in as ${existingEmail}. Choose to request a new password reset or check status.`;
+    }
+    
     // Speak the initial welcome message when the component loads.
-    if (!this.isDev) {
+    if (!this.isDev && !existingEmail) {
       this.speech.speakText(this.assistantResponse);
     }
   }
@@ -127,25 +138,40 @@ export class VoiceCaptureAndConfirm implements OnInit {
   confirmEmail(): void {
     if (!this.email) return;
     this.message = '';
+    
     this.users.validateUser(this.email).subscribe({
       next: (res: { ok: boolean; user?: any; message?: string }) => {
         if (res.ok) {
           // Save the confirmed email to app state
           this.appState.setUserEmail(this.email);
           this.showChoices = true;
+          
           if (!this.isDev) {
             this.speakAndSetResponse('Email confirmed. Choose to request a password reset or check an existing request status.');
+          } else {
+            this.toast.success('Email validated successfully.');
           }
         } else {
           this.message = res.message ?? 'User not found.';
+          this.toast.error(this.message);
           this.email = '';
           this.step = 'capture';
           this.devEmailInput = '';
         }
       },
       error: (err: any) => {
-        console.error(err);
-        this.message = 'Server error validating user.';
+        console.error('User validation error:', err);
+        
+        // Provide specific error messages based on status
+        if (err.status === 404) {
+          this.message = 'User not found. Please check the email address.';
+        } else if (err.status === 400) {
+          this.message = 'Invalid email format.';
+        } else {
+          this.message = err.error?.error || err.error?.message || err.message || 'Server error validating user.';
+        }
+        
+        this.toast.error(this.message);
         this.email = '';
         this.step = 'capture';
         this.devEmailInput = '';
@@ -161,16 +187,20 @@ export class VoiceCaptureAndConfirm implements OnInit {
     this.tickets.createTicket(this.email, '').subscribe({
       next: (res) => {
         if (res.ok && res.ticketId) {
-          // Update app state
+          // Update app state with ticket information
           this.appState.updateState({
             userEmail: this.email,
             ticketId: res.ticketId,
             requestStatus: res.approved ? 'approved' : 'pending'
           });
 
-          this.toast.success('Password reset request created successfully.');
+          const statusMsg = res.approved 
+            ? 'Request already approved! Check your email for the access link.' 
+            : 'Password reset request created successfully.';
           
-          // Navigate to status page
+          this.toast.success(statusMsg);
+          
+          // Navigate to status page with state
           this.router.navigate(['/status'], { 
             state: { 
               userEmail: this.email,
@@ -185,9 +215,20 @@ export class VoiceCaptureAndConfirm implements OnInit {
         }
       },
       error: (err: any) => {
-        console.error(err);
-        this.message = err.error?.message || err.message || 'Server error.';
-        this.toast.error(this.message);
+        console.error('Request reset error:', err);
+        
+        // Handle specific error scenarios
+        if (err.status === 409) {
+          this.message = 'You already have an active request. Please check its status instead.';
+          this.toast.warn(this.message);
+        } else if (err.status === 404) {
+          this.message = 'User not found or invalid email.';
+          this.toast.error(this.message);
+        } else {
+          this.message = err.error?.error || err.error?.message || err.message || 'Server error while creating request.';
+          this.toast.error(this.message);
+        }
+        
         this.requestBusy = false;
       }
     });
@@ -199,9 +240,16 @@ export class VoiceCaptureAndConfirm implements OnInit {
     this.message = '';
     this.step = 'capture';
     this.showChoices = false;
+    this.requestBusy = false;
     this.assistantResponse = 'Welcome! Press the button and say your email address.';
+    
     // Clear the app state when starting over
     this.appState.clear();
+    
+    // Optionally speak the reset message
+    if (!this.isDev) {
+      this.speech.speakText(this.assistantResponse);
+    }
   }
 
   private async speakAndSetResponse(text: string) {

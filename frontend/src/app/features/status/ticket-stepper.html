@@ -52,7 +52,7 @@
       
       <!-- Refresh button -->
       <div class="row mt-3">
-        <button class="btn" (click)="checkStatus()" [disabled]="submitBusy">
+        <button class="btn" (click)="fetchStatus()" [disabled]="submitBusy">
           {{ submitBusy ? 'Refreshing…' : '🔄 Refresh Status' }}
         </button>
         <a routerLink="/" class="btn btn--ghost">← Back to Home</a>
